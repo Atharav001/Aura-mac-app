@@ -89,9 +89,16 @@ struct TodoDesktopWidgetView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.45))
                 Spacer()
+            } else if family == .systemSmall {
+                listBlock(displayedLists[0])
+                Spacer(minLength: 0)
             } else {
-                ForEach(displayedLists) { list in
-                    listBlock(list)
+                // Side-by-side columns for medium / large / extra large
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(displayedLists) { list in
+                        listBlock(list)
+                            .frame(maxWidth: .infinity, alignment: .top)
+                    }
                 }
                 Spacer(minLength: 0)
             }

@@ -20,19 +20,25 @@ struct GlassmorphicModifier: ViewModifier {
             content
                 .background(
                     ZStack {
-                        Color.black.opacity(0.85)
-                        VisualEffectView(material: material, blendingMode: blendingMode, cornerRadius: cornerRadius)
-                            .opacity(opacity)
+                        // Light-aware base so popovers aren't forced black
+                        Color(nsColor: .windowBackgroundColor).opacity(0.35)
+                        VisualEffectView(
+                            material: LiquidGlass.material,
+                            blendingMode: LiquidGlass.blending,
+                            cornerRadius: cornerRadius
+                        )
+                        .opacity(max(0.55, opacity))
+                        LiquidGlass.tintWash
                     }
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .stroke(.primary.opacity(0.07), lineWidth: 0.5)
+                        .stroke(LiquidGlass.hairline, lineWidth: 0.8)
                 )
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         } else {
             content
-                .background(Color.black)
+                .background(Color(nsColor: .windowBackgroundColor))
         }
     }
 }

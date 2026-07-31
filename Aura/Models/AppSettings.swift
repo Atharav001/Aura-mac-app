@@ -16,6 +16,13 @@ extension DataStore {
         case defaultOpacity = "widget.defaultOpacity"
         case defaultBlur = "widget.defaultBlur"
         case defaultPin = "widget.defaultPin"
+        case widgetStickToDesktop = "widget.stickToDesktop"
+        case widgetGlassStyle = "widget.glassStyle" // liquid | frost | solid
+        case todoMaxColumns = "widget.todoMaxColumns" // 2 or 3
+        case todoShowCompleted = "widget.todoShowCompleted"
+        case todoCompactRows = "widget.todoCompactRows"
+        case pomodoroShowDurationChips = "widget.pomodoroShowDurationChips"
+        case pomodoroAutoContinueDefault = "widget.pomodoroAutoContinueDefault"
 
         // Notch
         case launchAtLogin = "launchAtLogin"

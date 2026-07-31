@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import AuraShared
 
 final class PanelManager: @unchecked Sendable {
     static let shared = PanelManager()
@@ -7,6 +8,7 @@ final class PanelManager: @unchecked Sendable {
     private var panels: [UUID: FloatingPanel] = [:]
     private var observers: [UUID: NSObjectProtocol] = [:]
     private var keyedPanels: [String: UUID] = [:]
+    private var todoColumnObserver: NSObjectProtocol?
     private let lock = NSLock()
     private let snapThreshold: CGFloat = 80.0
     private let edgePadding: CGFloat = 8.0
@@ -64,18 +66,44 @@ final class PanelManager: @unchecked Sendable {
     }
 
     @MainActor
-    func spawnTodoWidget(size: NSSize = NSSize(width: 340, height: 480)) {
-        _ = spawnPanel(key: Self.todoKey, size: size) {
-            WidgetContainer {
+    func spawnTodoWidget(size: NSSize? = nil) {
+        let maxCols = min(3, max(2, Int(DataStore.shared.double(for: .todoMaxColumns, default: 3))))
+        let visible = max(1, min(maxCols, SharedDataStore.shared.visibleLists.count))
+        let defaultSize = NSSize(
+            width: CGFloat(220 * visible + 48),
+            height: 520
+        )
+        let panelID = spawnPanel(key: Self.todoKey, size: size ?? defaultSize) {
+            WidgetContainer(usesAdaptiveScale: false, designWidth: 640, designHeight: 480) {
                 TodoWidget()
             }
+        }
+
+        if let todoColumnObserver {
+            NotificationCenter.default.removeObserver(todoColumnObserver)
+        }
+        todoColumnObserver = NotificationCenter.default.addObserver(
+            forName: .todoWidgetColumnCountDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let self,
+                  let count = note.userInfo?["count"] as? Int,
+                  let panel = self.panel(for: panelID) else { return }
+            let cols = min(3, max(1, count))
+            let target = NSSize(width: CGFloat(220 * cols + 48), height: max(panel.frame.height, 480))
+            var frame = panel.frame
+            let deltaW = target.width - frame.width
+            frame.size = target
+            frame.origin.x -= deltaW / 2
+            panel.setFrame(frame, display: true, animate: true)
         }
     }
 
     @MainActor
     func spawnPomodoroWidget(initialDuration: TimeInterval? = nil, autoStart: Bool = false) {
-        _ = spawnPanel(key: Self.pomodoroKey, size: NSSize(width: 300, height: 460)) {
-            WidgetContainer {
+        _ = spawnPanel(key: Self.pomodoroKey, size: NSSize(width: 300, height: 480)) {
+            WidgetContainer(designWidth: 260, designHeight: 400) {
                 PomodoroWidget(initialDuration: initialDuration, autoStart: autoStart)
             }
         }

@@ -78,8 +78,14 @@ struct SettingsView: View {
     @State private var cyclesBeforeLongBreak = Int(DataStore.shared.double(for: .pomodoroCyclesBeforeLongBreak, default: 4))
     @State private var timerAlertSoundID = DataStore.shared.string(for: .timerAlertSoundID) ?? "glass"
     @State private var defaultOpacity = DataStore.shared.double(for: .defaultOpacity, default: 1.0)
-    @State private var defaultBlur = DataStore.shared.double(for: .defaultBlur, default: 0.55)
+    @State private var defaultBlur = DataStore.shared.double(for: .defaultBlur, default: 0.65)
     @State private var defaultPin = DataStore.shared.bool(for: .defaultPin, default: true)
+    @State private var widgetStickToDesktop = DataStore.shared.bool(for: .widgetStickToDesktop, default: true)
+    @State private var todoMaxColumns = Int(DataStore.shared.double(for: .todoMaxColumns, default: 3))
+    @State private var todoShowCompleted = DataStore.shared.bool(for: .todoShowCompleted, default: true)
+    @State private var todoCompactRows = DataStore.shared.bool(for: .todoCompactRows, default: false)
+    @State private var pomodoroShowDurationChips = DataStore.shared.bool(for: .pomodoroShowDurationChips, default: true)
+    @State private var pomodoroAutoContinueDefault = DataStore.shared.bool(for: .pomodoroAutoContinueDefault, default: true)
 
     @State private var hoveredSection: Section?
 
@@ -757,19 +763,60 @@ struct SettingsView: View {
                         .padding(.top, 8)
                 }
 
-                settingsCard("Floating widget defaults") {
+                settingsCard("Floating glass chrome") {
                     opacitySliderRow("Opacity", value: $defaultOpacity) {
                         DataStore.shared.set(key: .defaultOpacity, value: $0)
                     }
                     dividerRow
-                    opacitySliderRow("Blur", value: $defaultBlur) {
+                    opacitySliderRow("Frost intensity", value: $defaultBlur) {
                         DataStore.shared.set(key: .defaultBlur, value: $0)
                     }
                     dividerRow
                     toggleRow("Pin above other windows", value: $defaultPin) {
                         DataStore.shared.set(key: .defaultPin, value: $0)
                     }
-                    Text("Spawned widgets stay on top. Drag edges or corners to resize · gear for opacity/blur.")
+                    dividerRow
+                    toggleRow("Show on all Desktops", value: $widgetStickToDesktop) {
+                        DataStore.shared.set(key: .widgetStickToDesktop, value: $0)
+                    }
+                    Text("Liquid-glass panels adapt to light & dark appearance. Drag edges to resize · gear for live frost.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(settingsTextSecondary)
+                        .padding(.top, 8)
+                }
+
+                settingsCard("To-Do columns") {
+                    timerPickerRow("Max visible columns", value: $todoMaxColumns, options: [
+                        (2, "2"), (3, "3")
+                    ]) {
+                        DataStore.shared.set(key: .todoMaxColumns, value: Double($0))
+                        NotificationCenter.default.post(name: .settingsDidChange, object: nil)
+                    }
+                    dividerRow
+                    toggleRow("Show completed tasks", value: $todoShowCompleted) {
+                        DataStore.shared.set(key: .todoShowCompleted, value: $0)
+                        NotificationCenter.default.post(name: .settingsDidChange, object: nil)
+                    }
+                    dividerRow
+                    toggleRow("Compact task rows", value: $todoCompactRows) {
+                        DataStore.shared.set(key: .todoCompactRows, value: $0)
+                        NotificationCenter.default.post(name: .settingsDidChange, object: nil)
+                    }
+                    Text("Each visible list is a column (side by side). Use the stack icon in the widget to choose which lists fill the columns.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(settingsTextSecondary)
+                        .padding(.top, 8)
+                }
+
+                settingsCard("Pomodoro widget") {
+                    toggleRow("Show duration chips (15/25/45/50)", value: $pomodoroShowDurationChips) {
+                        DataStore.shared.set(key: .pomodoroShowDurationChips, value: $0)
+                    }
+                    dividerRow
+                    toggleRow("Auto-loop by default", value: $pomodoroAutoContinueDefault) {
+                        DataStore.shared.set(key: .pomodoroAutoContinueDefault, value: $0)
+                    }
+                    Text("Tap the timer digits in the widget to type a custom length. Overlay and desktop widgets stay synced.")
                         .font(.system(size: 10))
                         .foregroundStyle(settingsTextSecondary)
                         .padding(.top, 8)

@@ -11,9 +11,9 @@ final class WidgetState {
 
     init() {
         opacity = DataStore.shared.double(for: .defaultOpacity, default: 1.0)
-        blurIntensity = DataStore.shared.double(for: .defaultBlur, default: 0.5)
+        blurIntensity = DataStore.shared.double(for: .defaultBlur, default: 0.65)
         isPinned = DataStore.shared.bool(for: .defaultPin, default: true)
-        stickToDesktop = true
+        stickToDesktop = DataStore.shared.bool(for: .widgetStickToDesktop, default: true)
         isPresented = false
     }
 }

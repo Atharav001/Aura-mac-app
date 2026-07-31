@@ -58,18 +58,26 @@ if xcodebuild -version >/dev/null 2>&1; then
     echo "==> Building desktop widgets extension..."
     xcodebuild -project AuraWidgets.xcodeproj \
       -scheme AuraWidgets \
-      -configuration Debug \
+      -configuration Release \
       -derivedDataPath .build/WidgetDerivedData \
-      CODE_SIGN_IDENTITY="-" \
-      AD_HOC_CODE_SIGNING_ALLOWED=YES \
+      CODE_SIGNING_ALLOWED=NO \
+      CODE_SIGNING_REQUIRED=NO \
       ONLY_ACTIVE_ARCH=YES \
       build >/tmp/aura-widgets-build.log 2>&1 || {
         echo "⚠️  Widget extension build failed (see /tmp/aura-widgets-build.log). Overlay widgets still work."
       }
-    APPEX=$(find .build/WidgetDerivedData -type d -name "AuraWidgets.appex" 2>/dev/null | head -1)
+    APPEX=$(find .build/WidgetDerivedData/Build/Products/Release -type d -name "AuraWidgets.appex" 2>/dev/null | head -1)
     if [[ -n "$APPEX" && -d "$APPEX" ]]; then
       rm -rf "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex"
       cp -R "$APPEX" "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex"
+      FRAMEWORK=$(find .build/WidgetDerivedData/Build/Products/Release -type d -name "AuraShared.framework" 2>/dev/null | head -1)
+      if [[ -n "$FRAMEWORK" ]]; then
+        mkdir -p "${BUNDLE}/Contents/Frameworks"
+        rm -rf "${BUNDLE}/Contents/Frameworks/AuraShared.framework"
+        cp -R "$FRAMEWORK" "${BUNDLE}/Contents/Frameworks/"
+        mkdir -p "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex/Contents/Frameworks"
+        cp -R "$FRAMEWORK" "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex/Contents/Frameworks/" 2>/dev/null || true
+      fi
       echo "==> Embedded AuraWidgets.appex"
     fi
   fi

@@ -6,67 +6,51 @@ struct WidgetContainer<Content: View>: View {
     @State private var panelWindow: NSWindow?
     @State private var showControls = false
     @State private var showTimerAttention = false
+    @Environment(\.colorScheme) private var colorScheme
 
     let content: Content
+    var usesAdaptiveScale: Bool
+    var designWidth: CGFloat
+    var designHeight: CGFloat
 
-    init(@ViewBuilder content: () -> Content) {
+    init(
+        usesAdaptiveScale: Bool = true,
+        designWidth: CGFloat = 260,
+        designHeight: CGFloat = 360,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.usesAdaptiveScale = usesAdaptiveScale
+        self.designWidth = designWidth
+        self.designHeight = designHeight
         self.content = content()
     }
 
     var body: some View {
         GeometryReader { geo in
             VStack(spacing: 0) {
-                // Custom title chrome (replaces system traffic lights)
-                HStack(spacing: 8) {
-                    Button {
-                        guard let panel = panelWindow as? FloatingPanel else { return }
-                        PanelManager.shared.closePanel(id: panel.panelID)
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .frame(width: 18, height: 18)
-                            .background(Circle().fill(.white.opacity(0.12)))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Close")
-
-                    Spacer()
-
-                    Button {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                            showControls.toggle()
-                        }
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(showControls ? .white.opacity(0.9) : .white.opacity(0.55))
-                            .frame(width: 22, height: 22)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(showControls ? Color.white.opacity(0.14) : Color.white.opacity(0.06))
+                chrome
+                Group {
+                    if usesAdaptiveScale {
+                        content
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 10)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            .adaptiveWidgetScale(
+                                in: CGSize(width: geo.size.width, height: max(geo.size.height - 40, 1)),
+                                designWidth: designWidth,
+                                designHeight: designHeight
                             )
+                    } else {
+                        content
+                            .padding(.horizontal, 8)
+                            .padding(.bottom, 8)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     }
-                    .buttonStyle(.plain)
-                    .help("Opacity & blur")
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .padding(.bottom, 4)
-
-                content
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .adaptiveWidgetScale(
-                        in: CGSize(width: geo.size.width, height: max(geo.size.height - 40, 1)),
-                        designWidth: 260,
-                        designHeight: 360
-                    )
 
                 if showControls {
                     Divider()
-                        .overlay(.white.opacity(0.08))
+                        .overlay(LiquidGlass.hairline)
                         .padding(.horizontal, 12)
 
                     controls
@@ -85,28 +69,20 @@ struct WidgetContainer<Content: View>: View {
             if let panel = window as? FloatingPanel {
                 panel.setAlwaysOnTop(true)
                 panel.level = viewModel.isPinned ? .statusBar : .floating
-                if viewModel.stickToDesktop {
-                    panel.collectionBehavior.insert([.canJoinAllSpaces, .stationary, .fullScreenAuxiliary])
-                } else {
-                    panel.collectionBehavior.remove([.canJoinAllSpaces, .stationary])
-                }
+                applyDesktopStick(to: panel)
             }
         })
-        .glassmorphic(
-            opacity: max(0.14, viewModel.blurIntensity * 0.55),
-            material: viewModel.blurIntensity > 0.45 ? .hudWindow : .sidebar,
-            cornerRadius: 18
+        .liquidGlassChrome(
+            cornerRadius: 22,
+            intensity: max(0.35, viewModel.blurIntensity)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .onReceive(NotificationCenter.default.publisher(for: TimerAlertService.timerAttentionNotification)) { _ in
-            // Bring widget forward and run visual attention even if muted
             if let window = panelWindow {
                 window.alphaValue = max(viewModel.opacity, 0.92)
                 window.orderFrontRegardless()
                 if let panel = window as? FloatingPanel {
                     panel.setAlwaysOnTop(true)
                 }
-                // Subtle window shake via frame nudge
                 let frame = window.frame
                 window.setFrame(frame.offsetBy(dx: 6, dy: 0), display: true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
@@ -131,31 +107,62 @@ struct WidgetContainer<Content: View>: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: showControls)
     }
 
+    private var chrome: some View {
+        HStack(spacing: 8) {
+            Button {
+                guard let panel = panelWindow as? FloatingPanel else { return }
+                PanelManager.shared.closePanel(id: panel.panelID)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(LiquidGlass.secondaryText)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(LiquidGlass.fill))
+            }
+            .buttonStyle(.plain)
+            .help("Close")
+
+            Spacer()
+
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    showControls.toggle()
+                }
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(showControls ? LiquidGlass.primaryText : LiquidGlass.secondaryText)
+                    .frame(width: 22, height: 22)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(showControls ? LiquidGlass.fillStrong : LiquidGlass.fillSoft)
+                    )
+            }
+            .buttonStyle(.plain)
+            .help("Opacity & blur")
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+    }
+
     private var controls: some View {
         VStack(spacing: 8) {
             controlRow(icon: "eye", label: "Opacity", value: $viewModel.opacity, range: 0.25...1.0)
-            controlRow(icon: "circle.dotted", label: "Blur", value: $viewModel.blurIntensity, range: 0.0...1.0)
+            controlRow(icon: "circle.dotted", label: "Frost", value: $viewModel.blurIntensity, range: 0.0...1.0)
 
             Text("Drag edges or corners to resize")
                 .font(.system(size: 8))
-                .foregroundStyle(.white.opacity(0.3))
+                .foregroundStyle(LiquidGlass.tertiaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
                 viewModel.isPinned.toggle()
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: viewModel.isPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 9, weight: .semibold))
-                    Text(viewModel.isPinned ? "Pinned on top" : "Pin above windows")
-                        .font(.system(size: 10, weight: .regular))
-                }
-                .foregroundStyle(viewModel.isPinned ? .blue.opacity(0.85) : .white.opacity(0.55))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(viewModel.isPinned ? .blue.opacity(0.15) : .white.opacity(0.06))
+                controlChip(
+                    icon: viewModel.isPinned ? "pin.fill" : "pin",
+                    title: viewModel.isPinned ? "Pinned on top" : "Pin above windows",
+                    active: viewModel.isPinned
                 )
             }
             .buttonStyle(.plain)
@@ -163,20 +170,14 @@ struct WidgetContainer<Content: View>: View {
 
             Button {
                 viewModel.stickToDesktop.toggle()
-                applyDesktopStick()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: viewModel.stickToDesktop ? "rectangle.on.rectangle.angled" : "macwindow")
-                        .font(.system(size: 9, weight: .semibold))
-                    Text(viewModel.stickToDesktop ? "On all Desktops" : "This Desktop only")
-                        .font(.system(size: 10, weight: .regular))
+                if let panel = panelWindow as? FloatingPanel {
+                    applyDesktopStick(to: panel)
                 }
-                .foregroundStyle(viewModel.stickToDesktop ? Color(red: 0.4, green: 0.75, blue: 0.95) : .white.opacity(0.55))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(viewModel.stickToDesktop ? Color(red: 0.3, green: 0.6, blue: 0.9).opacity(0.15) : .white.opacity(0.06))
+            } label: {
+                controlChip(
+                    icon: viewModel.stickToDesktop ? "rectangle.on.rectangle.angled" : "macwindow",
+                    title: viewModel.stickToDesktop ? "On all Desktops" : "This Desktop only",
+                    active: viewModel.stickToDesktop
                 )
             }
             .buttonStyle(.plain)
@@ -184,8 +185,23 @@ struct WidgetContainer<Content: View>: View {
         }
     }
 
-    private func applyDesktopStick() {
-        guard let panel = panelWindow as? FloatingPanel else { return }
+    private func controlChip(icon: String, title: String, active: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 9, weight: .semibold))
+            Text(title)
+                .font(.system(size: 10, weight: .regular))
+        }
+        .foregroundStyle(active ? Color(red: 0.25, green: 0.55, blue: 1.0) : LiquidGlass.secondaryText)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(active ? Color(red: 0.3, green: 0.55, blue: 1.0).opacity(0.14) : LiquidGlass.fillSoft)
+        )
+    }
+
+    private func applyDesktopStick(to panel: FloatingPanel) {
         if viewModel.stickToDesktop {
             panel.collectionBehavior.insert([.canJoinAllSpaces, .stationary, .fullScreenAuxiliary])
         } else {
@@ -197,21 +213,21 @@ struct WidgetContainer<Content: View>: View {
         HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(LiquidGlass.tertiaryText)
                 .frame(width: 14)
 
             Text(label)
                 .font(.system(size: 10, weight: .regular))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(LiquidGlass.secondaryText)
                 .frame(width: 44, alignment: .leading)
 
             Slider(value: value, in: range)
-                .tint(.white.opacity(0.35))
+                .tint(Color(red: 0.35, green: 0.55, blue: 1.0).opacity(0.7))
                 .controlSize(.small)
 
             Text(String(format: "%.0f%%", value.wrappedValue * 100))
                 .font(.system(size: 9, weight: .regular, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(LiquidGlass.tertiaryText)
                 .frame(width: 36, alignment: .trailing)
         }
     }

@@ -5,8 +5,13 @@ struct PomodoroWidget: View {
     @State private var controller = PomodoroController.shared
     @State private var editText = ""
     @FocusState private var isEditingFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
     let initialDuration: TimeInterval?
     let autoStart: Bool
+
+    private var showChips: Bool {
+        DataStore.shared.bool(for: .pomodoroShowDurationChips, default: true)
+    }
 
     init(initialDuration: TimeInterval? = nil, autoStart: Bool = false) {
         self.initialDuration = initialDuration
@@ -19,7 +24,9 @@ struct PomodoroWidget: View {
             timerRing
             controls
             phasePicker
-            durationChips
+            if showChips {
+                durationChips
+            }
 
             Toggle(isOn: Binding(
                 get: { controller.autoContinue },
@@ -30,7 +37,7 @@ struct PomodoroWidget: View {
             )) {
                 Text("Auto loop focus ↔ break")
                     .font(.system(size: 10, weight: .regular))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(LiquidGlass.secondaryText)
             }
             .toggleStyle(.switch)
             .controlSize(.mini)
@@ -44,6 +51,9 @@ struct PomodoroWidget: View {
         }
         .padding(.vertical, 6)
         .onAppear {
+            if DataStore.shared.string(for: .pomodoroAutoContinueDefault) != nil {
+                controller.autoContinue = DataStore.shared.bool(for: .pomodoroAutoContinueDefault, default: true)
+            }
             if autoStart, controller.state == .idle {
                 if let dur = initialDuration {
                     controller.start(duration: dur)
@@ -60,7 +70,7 @@ struct PomodoroWidget: View {
     private var timerRing: some View {
         ZStack {
             Circle()
-                .stroke(.white.opacity(0.07), lineWidth: 7)
+                .stroke(LiquidGlass.hairline, lineWidth: 7)
 
             Circle()
                 .trim(from: 0, to: controller.progress)
@@ -77,14 +87,14 @@ struct PomodoroWidget: View {
                 )
                 .rotationEffect(.degrees(-90))
                 .animation(.easeInOut(duration: 0.35), value: controller.progress)
-                .shadow(color: phaseColor(controller.phase).opacity(0.25), radius: 8)
+                .shadow(color: phaseColor(controller.phase).opacity(0.28), radius: 10)
 
             VStack(spacing: 4) {
                 if controller.isEditingDuration {
                     TextField("", text: $editText)
                         .textFieldStyle(.plain)
                         .font(.system(size: 30, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(LiquidGlass.primaryText)
                         .multilineTextAlignment(.center)
                         .frame(width: 100)
                         .focused($isEditingFocused)
@@ -95,11 +105,11 @@ struct PomodoroWidget: View {
                         }
                     Text("min · Enter to save")
                         .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(LiquidGlass.tertiaryText)
                 } else {
                     Text(controller.formattedTime)
                         .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(LiquidGlass.primaryText)
                         .contentTransition(.numericText())
                         .animation(.linear(duration: 0.15), value: controller.timeRemaining)
                         .onTapGesture {
@@ -110,11 +120,16 @@ struct PomodoroWidget: View {
 
                     Text(stateLabel)
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.42))
+                        .foregroundStyle(LiquidGlass.secondaryText)
                 }
             }
         }
         .frame(width: 158, height: 158)
+        .padding(8)
+        .background(
+            Circle()
+                .fill(colorScheme == .dark ? Color.white.opacity(0.04) : Color.white.opacity(0.35))
+        )
     }
 
     private var stateLabel: String {
@@ -140,7 +155,11 @@ struct PomodoroWidget: View {
                     controller.togglePause()
                 }
 
-                widgetButton(icon: "arrow.counterclockwise", label: "Reset", tint: .white.opacity(0.55)) {
+                widgetButton(
+                    icon: "arrow.counterclockwise",
+                    label: "Reset",
+                    tint: LiquidGlass.secondaryText
+                ) {
                     controller.reset()
                 }
             }
@@ -157,14 +176,20 @@ struct PomodoroWidget: View {
                 } label: {
                     Text("\(minutes)m")
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(controller.editableMinutes == minutes ? .white : .white.opacity(0.45))
+                        .foregroundStyle(
+                            controller.editableMinutes == minutes
+                                ? LiquidGlass.primaryText
+                                : LiquidGlass.secondaryText
+                        )
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
                         .background(
                             Capsule(style: .continuous)
-                                .fill(controller.editableMinutes == minutes
-                                      ? phaseColor(controller.phase).opacity(0.28)
-                                      : .white.opacity(0.05))
+                                .fill(
+                                    controller.editableMinutes == minutes
+                                        ? phaseColor(controller.phase).opacity(colorScheme == .dark ? 0.28 : 0.2)
+                                        : LiquidGlass.fillSoft
+                                )
                         )
                 }
                 .buttonStyle(.plain)
@@ -185,13 +210,13 @@ struct PomodoroWidget: View {
             }
             Text(controller.phase.rawValue)
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(LiquidGlass.secondaryText)
                 .padding(.leading, 4)
             Spacer()
             if controller.cycleCount > 0 {
                 Text("Cycle \(controller.cycleCount)")
                     .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.3))
+                    .foregroundStyle(LiquidGlass.tertiaryText)
             }
         }
         .padding(.horizontal, 4)
@@ -213,12 +238,18 @@ struct PomodoroWidget: View {
         } label: {
             Text(label)
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(controller.phase == phase ? .white : .white.opacity(0.4))
+                .foregroundStyle(
+                    controller.phase == phase ? LiquidGlass.primaryText : LiquidGlass.secondaryText
+                )
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(controller.phase == phase ? phaseColor(phase).opacity(0.28) : .white.opacity(0.04))
+                        .fill(
+                            controller.phase == phase
+                                ? phaseColor(phase).opacity(colorScheme == .dark ? 0.28 : 0.18)
+                                : LiquidGlass.fillSoft
+                        )
                 )
         }
         .buttonStyle(.plain)
@@ -253,12 +284,12 @@ struct PomodoroWidget: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .foregroundStyle(controller.alarmURL != nil ? .orange.opacity(0.75) : .white.opacity(0.4))
+            .foregroundStyle(controller.alarmURL != nil ? .orange.opacity(0.8) : LiquidGlass.secondaryText)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(.white.opacity(0.05))
+                    .fill(LiquidGlass.fillSoft)
             )
         }
         .buttonStyle(.plain)
@@ -272,12 +303,12 @@ struct PomodoroWidget: View {
     private func phaseColor(_ phase: PomodoroSnapshot.Phase) -> Color {
         switch phase {
         case .focus: return Color(red: 0.35, green: 0.55, blue: 1.0)
-        case .shortBreak: return Color(red: 0.25, green: 0.82, blue: 0.55)
-        case .longBreak: return Color(red: 0.25, green: 0.78, blue: 0.9)
+        case .shortBreak: return Color(red: 0.20, green: 0.72, blue: 0.48)
+        case .longBreak: return Color(red: 0.20, green: 0.70, blue: 0.85)
         }
     }
 
-    private func widgetButton(icon: String, label: String, tint: Color = .white, action: @escaping () -> Void) -> some View {
+    private func widgetButton(icon: String, label: String, tint: Color? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon)
@@ -285,14 +316,14 @@ struct PomodoroWidget: View {
                 Text(label)
                     .font(.system(size: 9, weight: .medium))
             }
-            .foregroundStyle(tint)
+            .foregroundStyle(tint ?? LiquidGlass.primaryText)
             .frame(width: 58, height: 46)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(.white.opacity(0.07))
+                    .fill(LiquidGlass.fill)
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(.white.opacity(0.06), lineWidth: 1)
+                            .stroke(LiquidGlass.hairline, lineWidth: 0.8)
                     )
             )
         }
