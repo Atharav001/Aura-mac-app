@@ -107,20 +107,20 @@ struct MenuBarView: View {
                 id: "todo",
                 icon: "checklist",
                 title: "To-Do Lists",
-                subtitle: "Multi-list glass overlay widget"
+                subtitle: "Multi-column glass widget"
             ) {
                 PanelManager.shared.spawnTodoWidget()
                 MenuBarManager.shared.closePopover()
             }
 
             menuButton(
-                id: "desktop-widgets",
+                id: "place-widgets",
                 icon: "rectangle.on.rectangle.angled",
-                title: "Add Desktop Widgets",
-                subtitle: "Install Aura into macOS Widget Gallery"
+                title: "Place Widgets on Desktop",
+                subtitle: "Drop To-Do + Pomodoro panels now"
             ) {
+                PanelManager.shared.placeDesktopWidgets()
                 MenuBarManager.shared.closePopover()
-                Self.showDesktopWidgetsHelp()
             }
         }
         .padding(.horizontal, 14)
@@ -247,30 +247,4 @@ struct MenuBarView: View {
 extension Notification.Name {
     static let startPomodoro = Notification.Name("com.aura.startPomodoro")
     static let startDeepWork = Notification.Name("com.aura.startDeepWork")
-}
-
-private extension MenuBarView {
-    static func showDesktopWidgetsHelp() {
-        let alert = NSAlert()
-        alert.messageText = "Add Aura Desktop Widgets"
-        alert.informativeText = """
-        1. Keep Aura running from the menu bar.
-        2. Right-click the desktop → Edit Widgets, or open Notification Center and click Edit Widgets.
-        3. Search for “Aura”.
-        4. Add “Aura To-Do” and/or “Aura Pomodoro”.
-
-        Tip: Pin multiple to-do lists in the overlay (stack icon) so they appear together in the desktop widget. Timer controls and tasks stay synced with the floating overlays.
-        """
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "Open Widget Gallery")
-        alert.addButton(withTitle: "OK")
-        NSApp.activate(ignoringOtherApps: true)
-        let response = alert.runModal()
-        if response == .alertFirstButtonReturn {
-            // Best-effort: open Desktop & Dock settings where widget editing is documented.
-            if let url = URL(string: "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension") {
-                NSWorkspace.shared.open(url)
-            }
-        }
-    }
 }

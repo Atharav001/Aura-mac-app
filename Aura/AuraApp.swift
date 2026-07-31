@@ -47,6 +47,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
+        // Register WidgetKit extension so Edit Widgets can discover Aura (when signed).
+        DispatchQueue.global(qos: .utility).async {
+            WidgetRegistrar.registerEmbeddedWidgets()
+        }
+
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleStartPomodoro),

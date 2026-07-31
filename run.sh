@@ -3,16 +3,24 @@ set -euo pipefail
 
 APP_NAME="Aura"
 BUNDLE="/tmp/${APP_NAME}.app"
+INSTALL="/Applications/${APP_NAME}.app"
 BINARY=".build/debug/${APP_NAME}"
 ENTITLEMENTS="Aura/Aura.entitlements"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
-# Prefer Developer ID when available; fall back to ad-hoc.
+# Ensure a named local signing identity exists (better for WidgetKit than ad-hoc).
+./scripts/setup-local-signing.sh >/tmp/aura-signing-setup.log 2>&1 || true
+
+# Prefer Developer ID → Apple Development → Aura Local → ad-hoc.
 SIGN_IDENTITY="${SIGN_IDENTITY:-}"
 if [[ -z "$SIGN_IDENTITY" ]]; then
   if security find-identity -v -p codesigning 2>/dev/null | grep -q "Developer ID Application"; then
     SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+  elif security find-identity -v -p codesigning 2>/dev/null | grep -q "Apple Development"; then
+    SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep "Apple Development" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+  elif security find-identity -v -p codesigning 2>/dev/null | grep -q "Aura Local"; then
+    SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep "Aura Local" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
   else
     SIGN_IDENTITY="-"
   fi
@@ -76,37 +84,68 @@ if xcodebuild -version >/dev/null 2>&1; then
         rm -rf "${BUNDLE}/Contents/Frameworks/AuraShared.framework"
         cp -R "$FRAMEWORK" "${BUNDLE}/Contents/Frameworks/"
         mkdir -p "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex/Contents/Frameworks"
-        cp -R "$FRAMEWORK" "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex/Contents/Frameworks/" 2>/dev/null || true
+        rm -rf "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex/Contents/Frameworks/AuraShared.framework"
+        cp -R "$FRAMEWORK" "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex/Contents/Frameworks/"
       fi
       echo "==> Embedded AuraWidgets.appex"
     fi
   fi
 else
-  echo "ℹ️  Full Xcode not selected (only Command Line Tools)."
-  echo "   Floating glass widgets work now. For macOS Widget Gallery, install Xcode and re-run ./run.sh"
+  echo "ℹ️  Full Xcode not selected — floating widgets still work."
 fi
+
+sign_path() {
+  local path="$1"
+  local ents="${2:-}"
+  if [[ -n "$ents" && -f "$ents" ]]; then
+    codesign --force --deep --sign "${SIGN_IDENTITY}" --entitlements "$ents" "$path" 2>/dev/null \
+      || codesign --force --deep --sign - --entitlements "$ents" "$path"
+  else
+    codesign --force --deep --sign "${SIGN_IDENTITY}" "$path" 2>/dev/null \
+      || codesign --force --deep --sign - "$path"
+  fi
+}
 
 echo "==> Signing with: ${SIGN_IDENTITY}"
-CODESIGN_OPTS=(--force --deep --sign "${SIGN_IDENTITY}" --entitlements "${ENTITLEMENTS}")
-if [[ "$SIGN_IDENTITY" != "-" ]]; then
-  CODESIGN_OPTS+=(--options runtime)
+if [[ -d "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex/Contents/Frameworks/AuraShared.framework" ]]; then
+  sign_path "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex/Contents/Frameworks/AuraShared.framework"
 fi
-codesign "${CODESIGN_OPTS[@]}" "${BUNDLE}/Contents/MacOS/${APP_NAME}"
+if [[ -d "${BUNDLE}/Contents/Frameworks/AuraShared.framework" ]]; then
+  sign_path "${BUNDLE}/Contents/Frameworks/AuraShared.framework"
+fi
 if [[ -d "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex" ]]; then
-  codesign --force --deep --sign "${SIGN_IDENTITY}" \
-    --entitlements "AuraWidgets/AuraWidgets.entitlements" \
-    "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex" || true
+  sign_path "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex" "AuraWidgets/AuraWidgets.entitlements"
 fi
-codesign "${CODESIGN_OPTS[@]}" "${BUNDLE}"
+sign_path "${BUNDLE}/Contents/MacOS/${APP_NAME}" "${ENTITLEMENTS}"
+sign_path "${BUNDLE}" "${ENTITLEMENTS}"
 
-# Critical for local launches: strip quarantine so Gatekeeper doesn't block.
 xattr -cr "${BUNDLE}" 2>/dev/null || true
-./scripts/fix-gatekeeper.sh "${BUNDLE}" >/dev/null 2>&1 || xattr -cr "${BUNDLE}" || true
 
-open "${BUNDLE}"
+echo "==> Installing to ${INSTALL} (needed for Edit Widgets)..."
+rm -rf "${INSTALL}"
+cp -R "${BUNDLE}" "${INSTALL}"
+xattr -cr "${INSTALL}" 2>/dev/null || true
+sign_path "${INSTALL}" "${ENTITLEMENTS}"
+
+# Register extension with macOS
+if [[ -d "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" ]]; then
+  echo "==> Registering WidgetKit extension..."
+  pluginkit -a "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" 2>/dev/null || true
+  pluginkit -e use -i com.aura.macos.widgets 2>/dev/null || true
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${INSTALL}" 2>/dev/null || true
+  killall -9 WidgetKit_Agent chronod 2>/dev/null || true
+fi
+
+open "${INSTALL}"
 
 echo ""
-echo "✅ Aura launched: ${BUNDLE}"
-echo "Desktop widgets: right-click desktop → Edit Widgets → search “Aura”"
-echo "If Gatekeeper still blocks: ./scripts/fix-gatekeeper.sh ${BUNDLE}"
-echo "If music still doesn't appear: System Settings → Privacy & Security → Automation"
+echo "✅ Aura installed & launched: ${INSTALL}"
+echo ""
+echo "Place widgets now:  menu bar → Aura → “Place Widgets on Desktop”"
+echo "Edit Widgets:       right-click desktop → Edit Widgets → search “Aura”"
+echo ""
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  echo "⚠️  Still ad-hoc signed. If Aura does not appear in Edit Widgets:"
+  echo "   1) Xcode → Settings → Accounts → add your Apple ID"
+  echo "   2) ./run.sh again"
+fi

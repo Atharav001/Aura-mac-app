@@ -109,6 +109,40 @@ final class PanelManager: @unchecked Sendable {
         }
     }
 
+    /// Places both glass widgets on the desktop in a tidy layout (no System Settings).
+    @MainActor
+    func placeDesktopWidgets() {
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let todoSize = NSSize(width: 520, height: 520)
+        let pomoSize = NSSize(width: 300, height: 480)
+        let padding: CGFloat = 28
+
+        let todoOrigin = CGPoint(
+            x: screen.minX + padding,
+            y: screen.maxY - todoSize.height - padding - 12
+        )
+        let pomoOrigin = CGPoint(
+            x: screen.maxX - pomoSize.width - padding,
+            y: screen.maxY - pomoSize.height - padding - 12
+        )
+
+        _ = spawnPanel(key: Self.todoKey, size: todoSize, position: todoOrigin) {
+            WidgetContainer(usesAdaptiveScale: false, designWidth: 640, designHeight: 480) {
+                TodoWidget()
+            }
+        }
+        _ = spawnPanel(key: Self.pomodoroKey, size: pomoSize, position: pomoOrigin) {
+            WidgetContainer(designWidth: 260, designHeight: 400) {
+                PomodoroWidget()
+            }
+        }
+
+        // Re-register gallery extension in the background (best-effort).
+        DispatchQueue.global(qos: .utility).async {
+            WidgetRegistrar.registerEmbeddedWidgets()
+        }
+    }
+
     private var settingsWindow: NSWindow?
 
     @MainActor
