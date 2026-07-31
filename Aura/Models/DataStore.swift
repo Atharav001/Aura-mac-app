@@ -1,4 +1,5 @@
 import Foundation
+import AuraShared
 
 struct LastTrackInfo: Codable {
     var title: String
@@ -71,6 +72,37 @@ final class DataStore: @unchecked Sendable {
     private init() {
         load()
         pruneClipboardHistory()
+        migrateTodosToSharedStoreIfNeeded()
+        syncPomodoroSettingsIntoSharedStore()
+    }
+
+    /// One-time migration: flat `todoItems` → multi-list SharedDataStore.
+    private func migrateTodosToSharedStoreIfNeeded() {
+        let shared = SharedDataStore.shared
+        let existingSharedItems = shared.lists.flatMap(\.items)
+        guard existingSharedItems.isEmpty, !todoItems.isEmpty else { return }
+
+        var inbox = shared.lists.first ?? TodoList(name: "Inbox", colorHex: "5B8CFF", isPinnedVisible: true)
+        inbox.items = todoItems.map { item in
+            var copy = item
+            copy.listID = inbox.id
+            return copy
+        }
+        shared.lists = [inbox]
+    }
+
+    private func syncPomodoroSettingsIntoSharedStore() {
+        SharedDataStore.shared.updatePomodoro { snap in
+            snap.focusMinutes = Int(double(for: .pomodoroFocusDuration, default: Double(snap.focusMinutes)))
+            snap.shortBreakMinutes = Int(double(for: .pomodoroShortBreakDuration, default: Double(snap.shortBreakMinutes)))
+            snap.longBreakMinutes = Int(double(for: .pomodoroLongBreakDuration, default: Double(snap.longBreakMinutes)))
+            snap.cyclesBeforeLongBreak = Int(double(for: .pomodoroCyclesBeforeLongBreak, default: Double(snap.cyclesBeforeLongBreak)))
+            if snap.state == .idle {
+                let focus = TimeInterval(snap.focusMinutes * 60)
+                snap.totalTime = focus
+                snap.timeRemaining = focus
+            }
+        }
     }
 
     func setLastTrack(title: String, artist: String, sourceBundleID: String?, sourceAppName: String, appIconData: Data?) {

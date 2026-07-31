@@ -1,52 +1,119 @@
 import Foundation
 import Observation
+import AuraShared
 
 @Observable
+@MainActor
 final class TodoViewModel {
-    var items: [TodoItem] = []
+    var lists: [TodoList] = []
     var newItemTitle = ""
+    var newListName = ""
     var completedItemID: UUID?
+    var activeComposeListID: UUID?
+    var isCreatingList = false
+    var editingItemID: UUID?
+    var editingItemTitle = ""
+
+    private var darwinObserver: NSObjectProtocol?
 
     init() {
-        items = DataStore.shared.todoItems
+        reload()
+        darwinObserver = DarwinNotify.observe(AuraConstants.darwinNotifyName) { [weak self] in
+            Task { @MainActor in
+                self?.reload()
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: AuraConstants.NotificationName.todoDataDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.reload()
+            }
+        }
     }
 
-    func addItem() {
-        let trimmed = newItemTitle.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        let item = TodoItem(title: trimmed)
-        items.append(item)
-        save()
+    var visibleLists: [TodoList] {
+        let pinned = lists.filter(\.isPinnedVisible)
+        return pinned.isEmpty ? Array(lists.prefix(1)) : pinned
+    }
+
+    func reload() {
+        lists = SharedDataStore.shared.lists
+        if activeComposeListID == nil {
+            activeComposeListID = visibleLists.first?.id ?? lists.first?.id
+        }
+    }
+
+    func addItem(to listID: UUID? = nil) {
+        let target = listID ?? activeComposeListID ?? visibleLists.first?.id
+        SharedDataStore.shared.addItem(title: newItemTitle, toListID: target)
         newItemTitle = ""
+        reload()
     }
 
     func toggleItem(_ item: TodoItem) {
-        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[index].isCompleted.toggle()
-        if items[index].isCompleted {
+        SharedDataStore.shared.toggleItem(id: item.id)
+        if !item.isCompleted {
             completedItemID = item.id
-        } else {
-            if completedItemID == item.id {
-                completedItemID = nil
-            }
+        } else if completedItemID == item.id {
+            completedItemID = nil
         }
-        save()
+        reload()
     }
 
     func deleteItem(_ item: TodoItem) {
-        items.removeAll { $0.id == item.id }
-        if completedItemID == item.id {
-            completedItemID = nil
+        SharedDataStore.shared.deleteItem(id: item.id)
+        if completedItemID == item.id { completedItemID = nil }
+        reload()
+    }
+
+    func beginEdit(_ item: TodoItem) {
+        editingItemID = item.id
+        editingItemTitle = item.title
+    }
+
+    func commitEdit() {
+        guard let id = editingItemID else { return }
+        SharedDataStore.shared.renameItem(id: id, title: editingItemTitle)
+        editingItemID = nil
+        editingItemTitle = ""
+        reload()
+    }
+
+    func cancelEdit() {
+        editingItemID = nil
+        editingItemTitle = ""
+    }
+
+    func createList() {
+        let id = SharedDataStore.shared.addList(name: newListName)
+        newListName = ""
+        isCreatingList = false
+        activeComposeListID = id
+        reload()
+    }
+
+    func deleteList(_ list: TodoList) {
+        SharedDataStore.shared.deleteList(id: list.id)
+        if activeComposeListID == list.id {
+            activeComposeListID = nil
         }
-        save()
+        reload()
+    }
+
+    func renameList(_ list: TodoList, to name: String) {
+        SharedDataStore.shared.renameList(id: list.id, name: name)
+        reload()
+    }
+
+    func toggleListVisibility(_ list: TodoList) {
+        SharedDataStore.shared.setListVisible(id: list.id, visible: !list.isPinnedVisible)
+        reload()
     }
 
     func clearConfetti() {
         completedItemID = nil
-    }
-
-    private func save() {
-        DataStore.shared.todoItems = items
-        DataStore.shared.save()
     }
 }

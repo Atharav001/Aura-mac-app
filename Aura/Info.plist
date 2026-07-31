@@ -6,6 +6,8 @@
     <string>Aura</string>
     <key>CFBundleDisplayName</key>
     <string>Aura</string>
+    <key>CFBundleExecutable</key>
+    <string>Aura</string>
     <key>CFBundleIdentifier</key>
     <string>com.aura.macos</string>
     <key>CFBundleVersion</key>

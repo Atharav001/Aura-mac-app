@@ -6,13 +6,28 @@ let package = Package(
     platforms: [
         .macOS(.v14)
     ],
+    products: [
+        .executable(name: "Aura", targets: ["Aura"]),
+        .library(name: "AuraShared", targets: ["AuraShared"]),
+    ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/Defaults.git", from: "9.0.0"),
     ],
     targets: [
+        .target(
+            name: "AuraShared",
+            path: "AuraShared",
+            exclude: [
+                "AuraShared.entitlements",
+            ],
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
+        ),
         .executableTarget(
             name: "Aura",
             dependencies: [
+                "AuraShared",
                 .product(name: "Defaults", package: "Defaults"),
             ],
             path: "Aura",
@@ -52,7 +67,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AuraTests",
-            dependencies: ["Aura"],
+            dependencies: ["Aura", "AuraShared"],
             path: "AuraTests"
         )
     ]

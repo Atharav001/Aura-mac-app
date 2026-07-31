@@ -6,9 +6,13 @@ final class PanelManager: @unchecked Sendable {
 
     private var panels: [UUID: FloatingPanel] = [:]
     private var observers: [UUID: NSObjectProtocol] = [:]
+    private var keyedPanels: [String: UUID] = [:]
     private let lock = NSLock()
     private let snapThreshold: CGFloat = 80.0
     private let edgePadding: CGFloat = 8.0
+
+    static let pomodoroKey = "pomodoro"
+    static let todoKey = "todo"
 
     private init() {}
 
@@ -16,10 +20,20 @@ final class PanelManager: @unchecked Sendable {
     @MainActor
     func spawnPanel<Content: View>(
         id: UUID = UUID(),
+        key: String? = nil,
         size: NSSize = NSSize(width: 300, height: 400),
         position: CGPoint? = nil,
         @ViewBuilder content: () -> Content
     ) -> UUID {
+        if let key {
+            let existingID: UUID? = lock.withLock { keyedPanels[key] }
+            if let existingID, let existing = panel(for: existingID), existing.isVisible {
+                existing.orderFrontRegardless()
+                existing.makeKeyAndOrderFront(nil)
+                return existingID
+            }
+        }
+
         let panel = FloatingPanel(rootView: content(), size: size)
         panel.panelID = id
         panel.setAlwaysOnTop(true)
@@ -28,9 +42,10 @@ final class PanelManager: @unchecked Sendable {
         }
 
         let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let offset = CGFloat(lock.withLock { panels.count }) * 28
         let pos = position ?? CGPoint(
-            x: screenFrame.midX - size.width / 2,
-            y: screenFrame.midY - size.height / 2
+            x: screenFrame.midX - size.width / 2 + offset,
+            y: screenFrame.midY - size.height / 2 - offset
         )
         panel.setFrameOrigin(pos)
         panel.orderFrontRegardless()
@@ -41,8 +56,29 @@ final class PanelManager: @unchecked Sendable {
         lock.withLock {
             panels[id] = panel
             observers[id] = observer
+            if let key {
+                keyedPanels[key] = id
+            }
         }
         return id
+    }
+
+    @MainActor
+    func spawnTodoWidget(size: NSSize = NSSize(width: 340, height: 480)) {
+        _ = spawnPanel(key: Self.todoKey, size: size) {
+            WidgetContainer {
+                TodoWidget()
+            }
+        }
+    }
+
+    @MainActor
+    func spawnPomodoroWidget(initialDuration: TimeInterval? = nil, autoStart: Bool = false) {
+        _ = spawnPanel(key: Self.pomodoroKey, size: NSSize(width: 300, height: 460)) {
+            WidgetContainer {
+                PomodoroWidget(initialDuration: initialDuration, autoStart: autoStart)
+            }
+        }
     }
 
     private var settingsWindow: NSWindow?
@@ -102,7 +138,8 @@ final class PanelManager: @unchecked Sendable {
 
     func closePanel(id: UUID) {
         let info: (panel: FloatingPanel?, observer: NSObjectProtocol?) = lock.withLock {
-            (panels.removeValue(forKey: id), observers.removeValue(forKey: id))
+            keyedPanels = keyedPanels.filter { $0.value != id }
+            return (panels.removeValue(forKey: id), observers.removeValue(forKey: id))
         }
         if let observer = info.observer {
             NotificationCenter.default.removeObserver(observer)

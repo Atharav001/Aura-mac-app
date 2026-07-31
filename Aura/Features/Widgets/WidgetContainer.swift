@@ -85,6 +85,11 @@ struct WidgetContainer<Content: View>: View {
             if let panel = window as? FloatingPanel {
                 panel.setAlwaysOnTop(true)
                 panel.level = viewModel.isPinned ? .statusBar : .floating
+                if viewModel.stickToDesktop {
+                    panel.collectionBehavior.insert([.canJoinAllSpaces, .stationary, .fullScreenAuxiliary])
+                } else {
+                    panel.collectionBehavior.remove([.canJoinAllSpaces, .stationary])
+                }
             }
         })
         .glassmorphic(
@@ -155,6 +160,36 @@ struct WidgetContainer<Content: View>: View {
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                viewModel.stickToDesktop.toggle()
+                applyDesktopStick()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: viewModel.stickToDesktop ? "rectangle.on.rectangle.angled" : "macwindow")
+                        .font(.system(size: 9, weight: .semibold))
+                    Text(viewModel.stickToDesktop ? "On all Desktops" : "This Desktop only")
+                        .font(.system(size: 10, weight: .regular))
+                }
+                .foregroundStyle(viewModel.stickToDesktop ? Color(red: 0.4, green: 0.75, blue: 0.95) : .white.opacity(0.55))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(viewModel.stickToDesktop ? Color(red: 0.3, green: 0.6, blue: 0.9).opacity(0.15) : .white.opacity(0.06))
+                )
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func applyDesktopStick() {
+        guard let panel = panelWindow as? FloatingPanel else { return }
+        if viewModel.stickToDesktop {
+            panel.collectionBehavior.insert([.canJoinAllSpaces, .stationary, .fullScreenAuxiliary])
+        } else {
+            panel.collectionBehavior.remove([.canJoinAllSpaces, .stationary])
         }
     }
 

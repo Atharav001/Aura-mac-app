@@ -1,10 +1,22 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 APP_NAME="Aura"
 BUNDLE="/tmp/${APP_NAME}.app"
 BINARY=".build/debug/${APP_NAME}"
 ENTITLEMENTS="Aura/Aura.entitlements"
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+# Prefer Developer ID when available; fall back to ad-hoc.
+SIGN_IDENTITY="${SIGN_IDENTITY:-}"
+if [[ -z "$SIGN_IDENTITY" ]]; then
+  if security find-identity -v -p codesigning 2>/dev/null | grep -q "Developer ID Application"; then
+    SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+  else
+    SIGN_IDENTITY="-"
+  fi
+fi
 
 swift build
 
@@ -13,43 +25,80 @@ rm -rf "${BUNDLE}"
 
 mkdir -p "${BUNDLE}/Contents/MacOS"
 mkdir -p "${BUNDLE}/Contents/Resources/Logos"
+mkdir -p "${BUNDLE}/Contents/Frameworks"
+mkdir -p "${BUNDLE}/Contents/PlugIns"
+
 cp "${BINARY}" "${BUNDLE}/Contents/MacOS/${APP_NAME}"
 cp "Aura/Info.plist" "${BUNDLE}/Contents/"
-# Logos for menu bar / dock branding
+
 if [ -d "Aura/Resources/Logos" ]; then
-  # Skip intermediate iconset folders if present
   find Aura/Resources/Logos -maxdepth 1 -type f -exec cp {} "${BUNDLE}/Contents/Resources/Logos/" \;
 fi
-# Timer alert sounds
 mkdir -p "${BUNDLE}/Contents/Resources/Sounds"
 if [ -d "Aura/Resources/Sounds" ]; then
   find Aura/Resources/Sounds -maxdepth 1 -type f -exec cp {} "${BUNDLE}/Contents/Resources/Sounds/" \;
 fi
-# Dock icon must live at Contents/Resources/AppIcon.icns for CFBundleIconFile
 if [ -f "Aura/Resources/Logos/AppIcon.icns" ]; then
   cp "Aura/Resources/Logos/AppIcon.icns" "${BUNDLE}/Contents/Resources/AppIcon.icns"
 fi
-# Also copy SPM resource bundle logos if present
 SPM_RES=$(find .build -type d -path "*Aura_Aura.bundle*" 2>/dev/null | head -1)
 if [ -n "$SPM_RES" ] && [ -d "$SPM_RES" ]; then
   cp -R "$SPM_RES"/. "${BUNDLE}/Contents/Resources/" 2>/dev/null || true
 fi
-# Re-assert AppIcon at Resources root after SPM copy
 if [ -f "Aura/Resources/Logos/AppIcon.icns" ]; then
   cp "Aura/Resources/Logos/AppIcon.icns" "${BUNDLE}/Contents/Resources/AppIcon.icns"
 fi
 
-# Sign with entitlements so Spotify/Music Apple Events + Calendar work
-codesign --force --deep --sign - \
-  --entitlements "${ENTITLEMENTS}" \
-  "${BUNDLE}/Contents/MacOS/${APP_NAME}"
-codesign --force --deep --sign - \
-  --entitlements "${ENTITLEMENTS}" \
-  "${BUNDLE}"
+# Build & embed WidgetKit extension when full Xcode is available.
+if xcodebuild -version >/dev/null 2>&1; then
+  if command -v xcodegen >/dev/null 2>&1 && [[ -f project.yml ]]; then
+    xcodegen generate >/dev/null
+  fi
+  if [[ -f "AuraWidgets.xcodeproj/project.pbxproj" ]]; then
+    echo "==> Building desktop widgets extension..."
+    xcodebuild -project AuraWidgets.xcodeproj \
+      -scheme AuraWidgets \
+      -configuration Debug \
+      -derivedDataPath .build/WidgetDerivedData \
+      CODE_SIGN_IDENTITY="-" \
+      AD_HOC_CODE_SIGNING_ALLOWED=YES \
+      ONLY_ACTIVE_ARCH=YES \
+      build >/tmp/aura-widgets-build.log 2>&1 || {
+        echo "⚠️  Widget extension build failed (see /tmp/aura-widgets-build.log). Overlay widgets still work."
+      }
+    APPEX=$(find .build/WidgetDerivedData -type d -name "AuraWidgets.appex" 2>/dev/null | head -1)
+    if [[ -n "$APPEX" && -d "$APPEX" ]]; then
+      rm -rf "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex"
+      cp -R "$APPEX" "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex"
+      echo "==> Embedded AuraWidgets.appex"
+    fi
+  fi
+else
+  echo "ℹ️  Full Xcode not selected (only Command Line Tools)."
+  echo "   Floating glass widgets work now. For macOS Widget Gallery, install Xcode and re-run ./run.sh"
+fi
+
+echo "==> Signing with: ${SIGN_IDENTITY}"
+CODESIGN_OPTS=(--force --deep --sign "${SIGN_IDENTITY}" --entitlements "${ENTITLEMENTS}")
+if [[ "$SIGN_IDENTITY" != "-" ]]; then
+  CODESIGN_OPTS+=(--options runtime)
+fi
+codesign "${CODESIGN_OPTS[@]}" "${BUNDLE}/Contents/MacOS/${APP_NAME}"
+if [[ -d "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex" ]]; then
+  codesign --force --deep --sign "${SIGN_IDENTITY}" \
+    --entitlements "AuraWidgets/AuraWidgets.entitlements" \
+    "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex" || true
+fi
+codesign "${CODESIGN_OPTS[@]}" "${BUNDLE}"
+
+# Critical for local launches: strip quarantine so Gatekeeper doesn't block.
+xattr -cr "${BUNDLE}" 2>/dev/null || true
+./scripts/fix-gatekeeper.sh "${BUNDLE}" >/dev/null 2>&1 || xattr -cr "${BUNDLE}" || true
 
 open "${BUNDLE}"
 
 echo ""
+echo "✅ Aura launched: ${BUNDLE}"
+echo "Desktop widgets: right-click desktop → Edit Widgets → search “Aura”"
+echo "If Gatekeeper still blocks: ./scripts/fix-gatekeeper.sh ${BUNDLE}"
 echo "If music still doesn't appear: System Settings → Privacy & Security → Automation"
-echo "  enable Aura → Spotify and Aura → Music"
-echo "Also grant Calendar access when prompted."

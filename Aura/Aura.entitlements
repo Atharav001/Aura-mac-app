@@ -23,5 +23,9 @@
     <true/>
     <key>com.apple.security.personal-information.calendars</key>
     <true/>
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.aura.macos</string>
+    </array>
 </dict>
 </plist>

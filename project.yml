@@ -1,0 +1,59 @@
+name: AuraWidgets
+options:
+  bundleIdPrefix: com.aura
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    AD_HOC_CODE_SIGNING_ALLOWED: YES
+targets:
+  AuraShared:
+    type: framework
+    platform: macOS
+    sources:
+      - path: AuraShared
+        excludes:
+          - "*.entitlements"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aura.macos.shared
+        PRODUCT_NAME: AuraShared
+        DEFINES_MODULE: YES
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: AuraShared/AuraShared.entitlements
+    entitlements:
+      path: AuraShared/AuraShared.entitlements
+
+  AuraWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: AuraWidgets
+        excludes:
+          - Info.plist
+    dependencies:
+      - target: AuraShared
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aura.macos.widgets
+        PRODUCT_NAME: AuraWidgets
+        INFOPLIST_FILE: AuraWidgets/Info.plist
+        SKIP_INSTALL: NO
+        CODE_SIGN_ENTITLEMENTS: AuraWidgets/AuraWidgets.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks"
+    info:
+      path: AuraWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Aura Widgets
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

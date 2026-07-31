@@ -1,6 +1,7 @@
 import SwiftUI
 import UserNotifications
 import AppKit
+import AuraShared
 
 @main
 struct AuraApp: App {
@@ -30,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installKeepAliveWindow()
 
         _ = DataStore.shared
+        _ = SharedDataStore.shared
+        _ = PomodoroController.shared
         _ = MenuBarManager.shared
         MenuBarIconFactory.applyApplicationIcon()
         // Boring Notch Dynamic Island (vendored from TheBoredTeam/boring.notch)
@@ -96,21 +99,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func handleStartPomodoro() {
         FocusManager.shared.startFocus()
         let focusMins = DataStore.shared.double(for: .pomodoroFocusDuration, default: 25)
-        PanelManager.shared.spawnPanel(size: NSSize(width: 280, height: 400)) {
-            WidgetContainer {
-                PomodoroWidget(initialDuration: focusMins * 60)
-            }
-        }
+        _ = PomodoroController.shared
+        PanelManager.shared.spawnPomodoroWidget(initialDuration: focusMins * 60, autoStart: true)
     }
 
     @MainActor
     @objc func handleStartDeepWork() {
         FocusManager.shared.startFocus()
-        PanelManager.shared.spawnPanel(size: NSSize(width: 280, height: 400)) {
-            WidgetContainer {
-                PomodoroWidget(initialDuration: 50 * 60)
-            }
-        }
+        _ = PomodoroController.shared
+        PanelManager.shared.spawnPomodoroWidget(initialDuration: 50 * 60, autoStart: true)
     }
 
     @objc func handlePomodoroComplete() {

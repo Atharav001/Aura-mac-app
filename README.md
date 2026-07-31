@@ -37,7 +37,8 @@ Built for macOS Sonoma and later. No Xcode project required — Swift Package Ma
 | **Calendar tab** | Scroll the current week, pick a day, see events and reminders at a glance. |
 | **Live music** | Spotify / Apple Music artwork, controls, and playback-aware live activity. |
 | **Command Center** | Menu bar popover for Pomodoro, Deep Work, Stopwatch, Todos, and Settings. |
-| **Floating widgets** | Resizable, pinnable panels with glass styling. |
+| **Floating widgets** | Glass To-Do (multi-list) + Pomodoro panels, synced with shared state. |
+| **Desktop WidgetKit** | Aura To-Do & Pomodoro gallery widgets (needs Xcode to embed). |
 | **Focus mode** | Soft overlay when a focus session starts. |
 
 ## Requirements
@@ -57,7 +58,28 @@ chmod +x run.sh
 ./run.sh
 ```
 
-`run.sh` builds the package, assembles a temporary `.app` under `/tmp/Aura.app`, codesigns with the project entitlements, and launches Aura.
+`run.sh` builds the package, assembles a temporary `.app` under `/tmp/Aura.app`, clears Gatekeeper quarantine, codesigns, and launches Aura.
+
+### If macOS says Aura is from an unidentified developer
+
+```bash
+./scripts/fix-gatekeeper.sh /tmp/Aura.app
+open /tmp/Aura.app
+```
+
+For distribution that opens cleanly on any Mac, sign with a **Developer ID Application** certificate and notarize:
+
+```bash
+export SIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)'
+./build-release.sh
+APPLE_ID=you@example.com TEAM_ID=XXXXXXXXXX APP_PASSWORD=xxxx-xxxx-xxxx-xxxx \
+  ./scripts/notarize.sh /tmp/Aura-release.dmg
+```
+
+### Desktop widgets (To-Do + Pomodoro)
+
+- **Floating glass overlays** (always available): menu bar → **To-Do Lists** / **Pomodoro Timer**. Multi-list todos, duration chips, and timer controls stay synced via a shared store.
+- **macOS Widget Gallery** (Notification Center / desktop): requires **full Xcode** (not only Command Line Tools). Install Xcode, `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, then `./run.sh` to embed `AuraWidgets.appex`. After that: right-click desktop → **Edit Widgets** → search **Aura**.
 
 ### Build only
 
@@ -82,17 +104,12 @@ Grant these when prompted (or in **System Settings → Privacy & Security**):
 
 ```text
 Aura-mac-app/
-├── Aura/
-│   ├── AuraApp.swift              # App entry
-│   ├── BoringNotch/               # Dynamic Island (vendored BN stack + host)
-│   ├── Features/
-│   │   ├── MenuBar/               # Status item + Command Center
-│   │   ├── Settings/              # Aura settings window
-│   │   ├── Widgets/               # Pomodoro, Todo, Stopwatch, …
-│   │   └── FocusRitual/           # Focus overlay
-│   ├── Core/WindowManagement/     # Floating panels
-│   └── Resources/Logos/           # Dock, menu bar, and marketing marks
-├── docs/branding/                 # README / GitHub assets
+├── Aura/                          # Main app (SPM)
+├── AuraShared/                    # Shared todo/pomodoro store (App Group)
+├── AuraWidgets/                   # WidgetKit extension sources
+├── AuraWidgets.xcodeproj          # Generated via xcodegen (project.yml)
+├── scripts/fix-gatekeeper.sh
+├── scripts/notarize.sh
 ├── Package.swift
 └── run.sh
 ```
