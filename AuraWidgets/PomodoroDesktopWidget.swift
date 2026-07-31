@@ -24,7 +24,6 @@ struct PomodoroDesktopProvider: TimelineProvider {
         let now = Date()
 
         if snap.state == .running, let end = snap.endDate, end > now {
-            // Emit entries so the countdown updates on the desktop.
             let steps = min(40, Int(end.timeIntervalSince(now) / 15) + 1)
             for i in 0...steps {
                 let date = now.addingTimeInterval(TimeInterval(i * 15))
@@ -33,19 +32,14 @@ struct PomodoroDesktopProvider: TimelineProvider {
                 copy.timeRemaining = max(0, end.timeIntervalSince(date))
                 entries.append(PomodoroDesktopEntry(date: date, snapshot: copy))
             }
-            entries.append(PomodoroDesktopEntry(
-                date: end,
-                snapshot: {
-                    var finished = snap
-                    finished.state = .finished
-                    finished.timeRemaining = 0
-                    finished.endDate = nil
-                    return finished
-                }()
-            ))
+            var finished = snap
+            finished.state = .finished
+            finished.timeRemaining = 0
+            finished.endDate = nil
+            entries.append(PomodoroDesktopEntry(date: end, snapshot: finished))
             completion(Timeline(entries: entries, policy: .after(end.addingTimeInterval(1))))
         } else {
-            completion(Timeline(entries: [PomodoroDesktopEntry(date: now, snapshot: snap)], policy: .after(now.addingTimeInterval(120))))
+            completion(Timeline(entries: [PomodoroDesktopEntry(date: now, snapshot: snap)], policy: .after(now.addingTimeInterval(60))))
         }
     }
 
@@ -63,21 +57,15 @@ struct PomodoroDesktopWidget: Widget {
             PomodoroDesktopWidgetView(entry: entry)
                 .containerBackground(for: .widget) {
                     ZStack {
-                        Color.black.opacity(0.22)
-                        LinearGradient(
-                            colors: [
-                                phaseColor(entry.snapshot.phase).opacity(0.28),
-                                Color.white.opacity(0.06),
-                                Color.clear
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
+                        WidgetGlassBackground()
+                        phaseColor(entry.snapshot.phase)
+                            .opacity(0.12)
+                            .blendMode(.plusLighter)
                     }
                 }
         }
         .configurationDisplayName("Aura Pomodoro")
-        .description("Glass focus timer with start/pause, reset, phase switch, and duration presets — synced with Aura.")
+        .description("Frosted focus timer — start, pause, reset, and change duration on the desktop.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -85,26 +73,27 @@ struct PomodoroDesktopWidget: Widget {
 struct PomodoroDesktopWidgetView: View {
     let entry: PomodoroDesktopEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
 
     private var snap: PomodoroSnapshot { entry.snapshot }
 
     var body: some View {
-        VStack(spacing: family == .systemSmall ? 8 : 12) {
+        VStack(spacing: family == .systemSmall ? 8 : 11) {
             HStack {
                 Text(snap.phase.rawValue)
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(secondaryText)
                 Spacer()
                 if snap.cycleCount > 0 {
                     Text("Cycle \(snap.cycleCount)")
                         .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(tertiaryText)
                 }
             }
 
             ZStack {
                 Circle()
-                    .stroke(.white.opacity(0.08), lineWidth: family == .systemSmall ? 5 : 7)
+                    .stroke(tertiaryText.opacity(0.35), lineWidth: family == .systemSmall ? 5 : 7)
                 Circle()
                     .trim(from: 0, to: snap.progress)
                     .stroke(
@@ -121,13 +110,18 @@ struct PomodoroDesktopWidgetView: View {
                     .rotationEffect(.degrees(-90))
 
                 VStack(spacing: 2) {
-                    Text(snap.formattedTime)
-                        .font(.system(size: family == .systemSmall ? 22 : 28, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .monospacedDigit()
+                    // Tap time → Aura quick compose (real keyboard)
+                    Link(destination: QuickComposeBridge.pomodoroMinutesURL()) {
+                        Text(snap.formattedTime)
+                            .font(.system(size: family == .systemSmall ? 22 : 28, weight: .bold, design: .rounded))
+                            .foregroundStyle(primaryText)
+                            .monospacedDigit()
+                    }
+                    .help("Tap to type a custom duration")
+
                     Text(stateLabel)
                         .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(secondaryText)
                 }
             }
             .frame(width: ringSize, height: ringSize)
@@ -139,19 +133,19 @@ struct PomodoroDesktopWidgetView: View {
                         systemImage: snap.state == .running ? "pause.fill" : "play.fill"
                     )
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(primaryText)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(.white.opacity(0.12)))
+                    .background(Capsule().fill(chipFill))
                 }
                 .buttonStyle(.plain)
 
                 Button(intent: ResetPomodoroIntent()) {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(secondaryText)
                         .padding(7)
-                        .background(Circle().fill(.white.opacity(0.08)))
+                        .background(Circle().fill(chipFill))
                 }
                 .buttonStyle(.plain)
             }
@@ -168,14 +162,14 @@ struct PomodoroDesktopWidgetView: View {
                         Button(intent: SetPomodoroMinutesIntent(minutes: minutes)) {
                             Text("\(minutes)m")
                                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                .foregroundStyle(currentMinutes == minutes ? .white : .white.opacity(0.45))
+                                .foregroundStyle(currentMinutes == minutes ? primaryText : secondaryText)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .background(
                                     Capsule().fill(
                                         currentMinutes == minutes
-                                        ? phaseColor(snap.phase).opacity(0.3)
-                                        : .white.opacity(0.06)
+                                            ? phaseColor(snap.phase).opacity(colorScheme == .dark ? 0.3 : 0.2)
+                                            : chipFill
                                     )
                                 )
                         }
@@ -208,22 +202,42 @@ struct PomodoroDesktopWidgetView: View {
         Button(intent: SwitchPomodoroPhaseIntent(phase: phase)) {
             Text(title)
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(snap.phase == phase ? .white : .white.opacity(0.4))
+                .foregroundStyle(snap.phase == phase ? primaryText : secondaryText)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(snap.phase == phase ? phaseColor(phase).opacity(0.3) : .white.opacity(0.05))
+                        .fill(
+                            snap.phase == phase
+                                ? phaseColor(phase).opacity(colorScheme == .dark ? 0.3 : 0.18)
+                                : chipFill
+                        )
                 )
         }
         .buttonStyle(.plain)
+    }
+
+    private var primaryText: Color {
+        colorScheme == .dark ? Color.white.opacity(0.92) : Color.black.opacity(0.88)
+    }
+
+    private var secondaryText: Color {
+        colorScheme == .dark ? Color.white.opacity(0.55) : Color.black.opacity(0.5)
+    }
+
+    private var tertiaryText: Color {
+        colorScheme == .dark ? Color.white.opacity(0.35) : Color.black.opacity(0.35)
+    }
+
+    private var chipFill: Color {
+        colorScheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.55)
     }
 }
 
 private func phaseColor(_ phase: PomodoroSnapshot.Phase) -> Color {
     switch phase {
     case .focus: return Color(red: 0.35, green: 0.55, blue: 1.0)
-    case .shortBreak: return Color(red: 0.25, green: 0.82, blue: 0.55)
-    case .longBreak: return Color(red: 0.25, green: 0.78, blue: 0.9)
+    case .shortBreak: return Color(red: 0.20, green: 0.72, blue: 0.48)
+    case .longBreak: return Color(red: 0.20, green: 0.70, blue: 0.85)
     }
 }

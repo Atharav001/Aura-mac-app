@@ -18,6 +18,7 @@ struct AuraApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Retained so AppKit never treats “zero windows” as a reason to exit a menu-bar app.
     private var keepAliveWindow: NSWindow?
+    private var quickComposeObserver: NSObjectProtocol?
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
@@ -52,6 +53,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WidgetRegistrar.registerEmbeddedWidgets()
         }
 
+        // Desktop widgets open `aura://compose…` → focused typing panel (real keyboard).
+        quickComposeObserver = DarwinNotify.observe(QuickComposeBridge.darwinName) {
+            QuickComposePanel.handlePendingIfAny()
+        }
+        DispatchQueue.main.async {
+            QuickComposePanel.handlePendingIfAny()
+        }
+
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleStartPomodoro),
@@ -70,6 +79,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: .pomodoroComplete,
             object: nil
         )
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            QuickComposePanel.handle(url: url)
+        }
     }
 
     /// Invisible retained window — closing Pomodoro/Stopwatch/etc. must not quit Aura.

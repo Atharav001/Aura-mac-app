@@ -11,9 +11,9 @@
     <key>CFBundleIdentifier</key>
     <string>com.aura.macos</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>6</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.1</string>
+    <string>1.0.4</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleIconFile</key>
@@ -22,6 +22,17 @@
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.aura.macos.compose</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>aura</string>
+            </array>
+        </dict>
+    </array>
     <key>NSAppleEventsUsageDescription</key>
     <string>Aura controls Spotify and Apple Music playback and reads the current track and artwork for the Dynamic Island.</string>
     <key>NSCalendarsUsageDescription</key>

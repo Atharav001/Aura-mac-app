@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Defaults
+import AuraShared
 
 private let settingsAccent = Color(red: 0.35, green: 0.58, blue: 1.0) // Cursor-like soft blue
 private let settingsTextPrimary = Color.white.opacity(0.92)
@@ -94,7 +95,7 @@ struct SettingsView: View {
         case appearance = "Appearance"
         case media = "Media"
         case modules = "Modules"
-        case timers = "Timers"
+        case timers = "Widgets"
         case about = "About"
 
         var icon: String {
@@ -103,7 +104,7 @@ struct SettingsView: View {
             case .appearance: return "paintpalette"
             case .media: return "music.note"
             case .modules: return "square.3.layers.3d"
-            case .timers: return "timer"
+            case .timers: return "rectangle.on.rectangle.angled"
             case .about: return "info.circle"
             }
         }
@@ -648,33 +649,76 @@ struct SettingsView: View {
     private var timerContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                headerText("Timers & Widgets")
+                headerText("Desktop Widgets")
 
-                settingsCard("Pomodoro loop") {
-                    timerPickerRow("Focus", value: $focusDuration, options: [
+                Text("These options control Aura To-Do & Aura Pomodoro in Edit Widgets, and keep them synced with the app.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(settingsTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                settingsCard("Aura To-Do (Edit Widgets)") {
+                    timerPickerRow("Columns (medium / large)", value: $todoMaxColumns, options: [
+                        (2, "2"), (3, "3")
+                    ]) {
+                        DataStore.shared.set(key: .todoMaxColumns, value: Double($0))
+                        notifySettings()
+                    }
+                    dividerRow
+                    toggleRow("Show completed tasks", value: $todoShowCompleted) {
+                        DataStore.shared.set(key: .todoShowCompleted, value: $0)
+                        notifySettings()
+                    }
+                    dividerRow
+                    toggleRow("Compact task rows", value: $todoCompactRows) {
+                        DataStore.shared.set(key: .todoCompactRows, value: $0)
+                        notifySettings()
+                    }
+                    Text("Pin lists with the eye icon in the floating To-Do panel so they appear as columns. On the desktop widget: tap the field to type a task, tap a title to rename, tap the circle to complete, trash to delete.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(settingsTextSecondary)
+                        .padding(.top, 8)
+                }
+
+                settingsCard("Aura Pomodoro (Edit Widgets)") {
+                    timerPickerRow("Focus (min)", value: $focusDuration, options: [
                         (15, "15"), (20, "20"), (25, "25"), (30, "30"), (45, "45"), (50, "50"), (60, "60")
                     ]) {
                         DataStore.shared.set(key: .pomodoroFocusDuration, value: Double($0))
+                        syncPomodoroToSharedStore()
                     }
                     dividerRow
                     timerPickerRow("Short break", value: $shortBreakDuration, options: [
                         (3, "3"), (5, "5"), (10, "10")
                     ]) {
                         DataStore.shared.set(key: .pomodoroShortBreakDuration, value: Double($0))
+                        syncPomodoroToSharedStore()
                     }
                     dividerRow
                     timerPickerRow("Long break", value: $longBreakDuration, options: [
                         (10, "10"), (15, "15"), (20, "20"), (30, "30")
                     ]) {
                         DataStore.shared.set(key: .pomodoroLongBreakDuration, value: Double($0))
+                        syncPomodoroToSharedStore()
                     }
                     dividerRow
                     timerPickerRow("Cycles before long break", value: $cyclesBeforeLongBreak, options: [
                         (2, "2"), (3, "3"), (4, "4"), (5, "5")
                     ]) {
                         DataStore.shared.set(key: .pomodoroCyclesBeforeLongBreak, value: Double($0))
+                        syncPomodoroToSharedStore()
                     }
-                    Text("Focus and breaks loop automatically. Click the timer digits to type a custom length.")
+                    dividerRow
+                    toggleRow("Show duration chips", value: $pomodoroShowDurationChips) {
+                        DataStore.shared.set(key: .pomodoroShowDurationChips, value: $0)
+                    }
+                    dividerRow
+                    toggleRow("Auto-loop by default", value: $pomodoroAutoContinueDefault) { enabled in
+                        DataStore.shared.set(key: .pomodoroAutoContinueDefault, value: enabled)
+                        SharedDataStore.shared.updatePomodoro { snap in
+                            snap.autoContinue = enabled
+                        }
+                    }
+                    Text("On the desktop widget: Start / Pause / Reset, phase chips, duration chips, or tap the time to type minutes.")
                         .font(.system(size: 10))
                         .foregroundStyle(settingsTextSecondary)
                         .padding(.top, 8)
@@ -763,7 +807,7 @@ struct SettingsView: View {
                         .padding(.top, 8)
                 }
 
-                settingsCard("Floating glass chrome") {
+                settingsCard("Floating overlay panels") {
                     opacitySliderRow("Opacity", value: $defaultOpacity) {
                         DataStore.shared.set(key: .defaultOpacity, value: $0)
                     }
@@ -779,50 +823,27 @@ struct SettingsView: View {
                     toggleRow("Show on all Desktops", value: $widgetStickToDesktop) {
                         DataStore.shared.set(key: .widgetStickToDesktop, value: $0)
                     }
-                    Text("Liquid-glass panels adapt to light & dark appearance. Drag edges to resize · gear for live frost.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(settingsTextSecondary)
-                        .padding(.top, 8)
-                }
-
-                settingsCard("To-Do columns") {
-                    timerPickerRow("Max visible columns", value: $todoMaxColumns, options: [
-                        (2, "2"), (3, "3")
-                    ]) {
-                        DataStore.shared.set(key: .todoMaxColumns, value: Double($0))
-                        NotificationCenter.default.post(name: .settingsDidChange, object: nil)
-                    }
-                    dividerRow
-                    toggleRow("Show completed tasks", value: $todoShowCompleted) {
-                        DataStore.shared.set(key: .todoShowCompleted, value: $0)
-                        NotificationCenter.default.post(name: .settingsDidChange, object: nil)
-                    }
-                    dividerRow
-                    toggleRow("Compact task rows", value: $todoCompactRows) {
-                        DataStore.shared.set(key: .todoCompactRows, value: $0)
-                        NotificationCenter.default.post(name: .settingsDidChange, object: nil)
-                    }
-                    Text("Each visible list is a column (side by side). Use the stack icon in the widget to choose which lists fill the columns.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(settingsTextSecondary)
-                        .padding(.top, 8)
-                }
-
-                settingsCard("Pomodoro widget") {
-                    toggleRow("Show duration chips (15/25/45/50)", value: $pomodoroShowDurationChips) {
-                        DataStore.shared.set(key: .pomodoroShowDurationChips, value: $0)
-                    }
-                    dividerRow
-                    toggleRow("Auto-loop by default", value: $pomodoroAutoContinueDefault) {
-                        DataStore.shared.set(key: .pomodoroAutoContinueDefault, value: $0)
-                    }
-                    Text("Tap the timer digits in the widget to type a custom length. Overlay and desktop widgets stay synced.")
+                    Text("Optional floating panels from the menu bar. Desktop Edit Widgets are separate and don’t need these.")
                         .font(.system(size: 10))
                         .foregroundStyle(settingsTextSecondary)
                         .padding(.top, 8)
                 }
             }
             .padding(20)
+        }
+    }
+
+    private func syncPomodoroToSharedStore() {
+        SharedDataStore.shared.updatePomodoro { snap in
+            snap.focusMinutes = focusDuration
+            snap.shortBreakMinutes = shortBreakDuration
+            snap.longBreakMinutes = longBreakDuration
+            snap.cyclesBeforeLongBreak = cyclesBeforeLongBreak
+            if snap.state == .idle {
+                let dur = snap.duration(for: snap.phase)
+                snap.totalTime = dur
+                snap.timeRemaining = dur
+            }
         }
     }
 

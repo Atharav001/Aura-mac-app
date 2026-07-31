@@ -107,19 +107,9 @@ struct MenuBarView: View {
                 id: "todo",
                 icon: "checklist",
                 title: "To-Do Lists",
-                subtitle: "Multi-column glass widget"
+                subtitle: "Manage lists for desktop widgets"
             ) {
                 PanelManager.shared.spawnTodoWidget()
-                MenuBarManager.shared.closePopover()
-            }
-
-            menuButton(
-                id: "place-widgets",
-                icon: "rectangle.on.rectangle.angled",
-                title: "Place Widgets on Desktop",
-                subtitle: "Drop To-Do + Pomodoro panels now"
-            ) {
-                PanelManager.shared.placeDesktopWidgets()
                 MenuBarManager.shared.closePopover()
             }
         }
