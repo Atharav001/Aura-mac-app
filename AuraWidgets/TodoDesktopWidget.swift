@@ -1,5 +1,6 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
 import AuraShared
 
 struct TodoDesktopEntry: TimelineEntry {
@@ -10,8 +11,12 @@ struct TodoDesktopEntry: TimelineEntry {
 struct TodoDesktopProvider: TimelineProvider {
     func placeholder(in context: Context) -> TodoDesktopEntry {
         TodoDesktopEntry(date: Date(), lists: [
-            TodoList(name: "Work", colorHex: "5B8CFF", items: [TodoItem(title: "Sample task")], isPinnedVisible: true),
-            TodoList(name: "Personal", colorHex: "34D399", items: [TodoItem(title: "Sample")], sortOrder: 1, isPinnedVisible: true)
+            TodoList(name: "Work", colorHex: "5B8CFF", items: [
+                TodoItem(title: "Ship widgets")
+            ], isPinnedVisible: true),
+            TodoList(name: "Personal", colorHex: "34D399", items: [
+                TodoItem(title: "Groceries")
+            ], sortOrder: 1, isPinnedVisible: true)
         ])
     }
 
@@ -20,7 +25,7 @@ struct TodoDesktopProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodoDesktopEntry>) -> Void) {
-        completion(Timeline(entries: [makeEntry()], policy: .after(Date().addingTimeInterval(12))))
+        completion(Timeline(entries: [makeEntry()], policy: .after(Date().addingTimeInterval(10))))
     }
 
     private func makeEntry() -> TodoDesktopEntry {
@@ -37,37 +42,41 @@ struct TodoDesktopWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: TodoDesktopProvider()) { entry in
             TodoDesktopWidgetView(entry: entry)
-                // CRITICAL: WidgetKit cannot host a TextField. Any click opens Aura’s
-                // floating To-Do editor where you can type for real.
-                .widgetURL(WidgetDeepLink.openTodoPanel())
                 .containerBackground(for: .widget) {
                     WidgetGlassBackground()
                 }
         }
         .configurationDisplayName("Aura To-Do")
-        .description("Click the widget to open Aura’s To-Do editor and type tasks. macOS does not allow typing inside WidgetKit itself.")
+        .description("Complete or delete tasks here. Add & rename in Aura’s menu bar or floating editor.")
         .supportedFamilies([.systemMedium, .systemLarge, .systemExtraLarge])
     }
 }
 
-/// Desktop widget is a live preview. Typing happens in Aura (widgetURL / menu bar).
 struct TodoDesktopWidgetView: View {
     let entry: TodoDesktopEntry
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var colorScheme
 
-    private var lists: [TodoList] {
-        Array(entry.lists.prefix(2))
-    }
+    private var lists: [TodoList] { Array(entry.lists.prefix(2)) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             header
+
             if lists.isEmpty {
-                Text("Click to create lists & type tasks")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(tertiaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    Text("No lists yet")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(tertiaryText)
+                    Link(destination: WidgetDeepLink.openTodoPanel()) {
+                        Text("Open editor")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(accentBlue)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(Array(lists.enumerated()), id: \.element.id) { index, list in
@@ -77,34 +86,12 @@ struct TodoDesktopWidgetView: View {
                             Rectangle()
                                 .fill(dividerColor)
                                 .frame(width: 1)
-                                .padding(.vertical, 4)
+                                .padding(.vertical, 2)
                                 .padding(.horizontal, 8)
                         }
                     }
                 }
             }
-
-            // Explicit CTA — whole widget is clickable via widgetURL
-            HStack(spacing: 6) {
-                Image(systemName: "keyboard.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                Text("Click anywhere to type tasks in Aura")
-                    .font(.system(size: 11, weight: .semibold))
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 11, weight: .semibold))
-            }
-            .foregroundStyle(accentBlue)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(accentBlue.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(accentBlue.opacity(0.45), lineWidth: 1)
-                    )
-            )
         }
         .padding(12)
     }
@@ -117,26 +104,40 @@ struct TodoDesktopWidgetView: View {
             Text("Aura To-Do")
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundStyle(primaryText)
-            Spacer()
-            Text("Live")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(secondaryText)
+            Spacer(minLength: 0)
+            Link(destination: WidgetDeepLink.openTodoPanel()) {
+                HStack(spacing: 4) {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text("Edit")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .foregroundStyle(accentBlue)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(accentBlue.opacity(0.14)))
+            }
         }
     }
 
     private var maxItems: Int {
-        family == .systemMedium ? 4 : 7
+        switch family {
+        case .systemMedium: return 5
+        case .systemLarge: return 8
+        default: return 10
+        }
     }
 
     private func listColumn(_ list: TodoList) -> some View {
         let items = Array(list.items.prefix(maxItems))
+
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Capsule()
                     .fill(list.accentColor)
-                    .frame(width: 4, height: 16)
+                    .frame(width: 3, height: 14)
                 Text(list.name)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundStyle(primaryText)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -148,54 +149,60 @@ struct TodoDesktopWidgetView: View {
                     .background(Capsule().fill(list.accentColor.opacity(0.16)))
             }
 
-            // Looks like a field — entire widget click opens real editor
-            HStack(spacing: 6) {
-                Image(systemName: "plus.circle.fill")
-                    .foregroundStyle(list.accentColor)
-                Text("Add to \(list.name)…")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(tertiaryText)
-                Spacer()
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(fieldFill)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(list.accentColor.opacity(0.4), lineWidth: 1)
-                    )
-            )
-
             if items.isEmpty {
-                Text("No tasks yet")
+                Text("No tasks")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(tertiaryText)
+                    .padding(.top, 4)
+                Spacer(minLength: 0)
             } else {
-                ForEach(items) { item in
-                    HStack(spacing: 6) {
-                        Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 12))
-                            .foregroundStyle(item.isCompleted ? list.accentColor : tertiaryText)
-                        Text(item.title)
-                            .font(.system(size: 11))
-                            .foregroundStyle(item.isCompleted ? tertiaryText : primaryText)
-                            .strikethrough(item.isCompleted)
-                            .lineLimit(2)
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(items) { item in
+                        taskRow(item, accent: list.accentColor)
                     }
-                    .padding(.vertical, 2)
                 }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
         }
+    }
+
+    private func taskRow(_ item: TodoItem, accent: Color) -> some View {
+        HStack(spacing: 6) {
+            // Complete / uncomplete
+            Button(intent: ToggleTodoIntent(taskID: item.id)) {
+                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(item.isCompleted ? accent : tertiaryText)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Text(item.title)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(item.isCompleted ? tertiaryText : primaryText)
+                .strikethrough(item.isCompleted, color: tertiaryText)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Delete
+            Button(intent: DeleteTodoIntent(taskID: item.id)) {
+                Image(systemName: "trash")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Color.red.opacity(0.55))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(rowFill)
+        )
     }
 
     private var primaryText: Color {
         colorScheme == .dark ? .white.opacity(0.92) : .black.opacity(0.88)
-    }
-    private var secondaryText: Color {
-        colorScheme == .dark ? .white.opacity(0.55) : .black.opacity(0.5)
     }
     private var tertiaryText: Color {
         colorScheme == .dark ? .white.opacity(0.35) : .black.opacity(0.35)
@@ -203,8 +210,8 @@ struct TodoDesktopWidgetView: View {
     private var dividerColor: Color {
         colorScheme == .dark ? .white.opacity(0.12) : .black.opacity(0.08)
     }
-    private var fieldFill: Color {
-        colorScheme == .dark ? .white.opacity(0.08) : .white.opacity(0.7)
+    private var rowFill: Color {
+        colorScheme == .dark ? .white.opacity(0.07) : .white.opacity(0.55)
     }
     private var accentBlue: Color { Color(red: 0.35, green: 0.55, blue: 1.0) }
 }

@@ -248,6 +248,12 @@ public final class SharedDataStore: @unchecked Sendable {
         if #available(macOS 14.0, *) {
             WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.todoWidgetKind)
             WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.pomodoroWidgetKind)
+            // Also bounce older kind IDs so stale desktop widgets refresh.
+            WidgetCenter.shared.reloadTimelines(ofKind: "com.aura.macos.widgets.todo")
+            WidgetCenter.shared.reloadTimelines(ofKind: "com.aura.macos.widgets.todo.v2")
+            WidgetCenter.shared.reloadTimelines(ofKind: "com.aura.macos.widgets.todo.v3")
+            WidgetCenter.shared.reloadTimelines(ofKind: "com.aura.macos.widgets.todo.v4")
+            WidgetCenter.shared.reloadAllTimelines()
         }
         #endif
     }

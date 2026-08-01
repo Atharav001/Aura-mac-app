@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import AuraShared
+import WidgetKit
 
 struct MenuBarView: View {
     let viewModel: MenuBarViewModel
@@ -8,6 +9,7 @@ struct MenuBarView: View {
     @State private var appSettings = AppSettingsManager.shared
     @State private var quickTask = ""
     @State private var quickListID: UUID?
+    @State private var justAdded = false
     @FocusState private var quickFocused: Bool
 
     private var lists: [TodoList] { SharedDataStore.shared.lists }
@@ -33,78 +35,132 @@ struct MenuBarView: View {
         .glassmorphic(opacity: 0.28, material: .popover, blendingMode: .behindWindow, cornerRadius: 14)
         .tint(appSettings.accentColor)
         .onAppear {
+            SharedDataStore.shared.reloadFromDisk()
             if quickListID == nil {
                 quickListID = SharedDataStore.shared.visibleLists.first?.id
                     ?? SharedDataStore.shared.lists.first?.id
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                 quickFocused = true
             }
         }
     }
 
-    // MARK: - Quick Add (real TextField — always works)
+    // MARK: - Quick Add
 
     private var quickAddSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionLabel("TYPE A TASK")
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                sectionLabel("NEW TASK")
+                Spacer()
+                if justAdded {
+                    Text("Added ✓")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.20, green: 0.72, blue: 0.48))
+                        .transition(.opacity)
+                }
+            }
 
             if lists.count > 1 {
-                Picker("List", selection: Binding(
-                    get: { quickListID ?? lists[0].id },
-                    set: { quickListID = $0 }
-                )) {
-                    ForEach(lists) { list in
-                        Text(list.name).tag(list.id)
+                HStack(spacing: 8) {
+                    Text("List")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Picker("", selection: Binding(
+                        get: { quickListID ?? lists.first?.id ?? UUID() },
+                        set: { quickListID = $0 }
+                    )) {
+                        ForEach(lists) { list in
+                            Text(list.name).tag(list.id)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             HStack(spacing: 8) {
-                TextField("Type a new task…", text: $quickTask)
+                TextField("Type a task and press Enter…", text: $quickTask)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13, weight: .medium))
                     .focused($quickFocused)
                     .onSubmit(submitQuickTask)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .fill(Color.primary.opacity(0.06))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                            )
                     )
 
                 Button(action: submitQuickTask) {
                     Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.32, green: 0.55, blue: 1.0))
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(
+                            quickTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? Color.primary.opacity(0.25)
+                                : Color(red: 0.32, green: 0.55, blue: 1.0)
+                        )
                 }
                 .buttonStyle(.plain)
-                .help("Add task")
+                .disabled(quickTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .help("Add task (Enter)")
             }
 
             Button {
-                MenuBarManager.shared.closePopover()
-                AuraURLRouter.openTodoEditor(focusListID: quickListID)
+                openOverlayEditor()
             } label: {
-                Label("Open full To-Do editor", systemImage: "rectangle.and.pencil.and.ellipsis")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Image(systemName: "macwindow")
+                        .font(.system(size: 12, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Open To-Do overlay")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Edit lists, rename, add & delete tasks")
+                            .font(.system(size: 10, weight: .regular))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.05))
+                )
             }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+        .animation(.easeOut(duration: 0.2), value: justAdded)
     }
 
     private func submitQuickTask() {
         let trimmed = quickTask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         SharedDataStore.shared.addItem(title: trimmed, toListID: quickListID)
+        // Force desktop widget refresh immediately
+        WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.todoWidgetKind)
+        WidgetCenter.shared.reloadAllTimelines()
         quickTask = ""
         quickFocused = true
+        justAdded = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            justAdded = false
+        }
+    }
+
+    private func openOverlayEditor() {
+        MenuBarManager.shared.closePopover()
+        AuraURLRouter.openTodoEditor(focusListID: quickListID)
     }
 
     // MARK: - Header
@@ -145,7 +201,7 @@ struct MenuBarView: View {
         .padding(.bottom, 12)
     }
 
-    // MARK: - Command Center Actions
+    // MARK: - Command Center
 
     private var commandCenterSection: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -182,20 +238,6 @@ struct MenuBarView: View {
                         StopwatchWidget()
                     }
                 }
-                MenuBarManager.shared.closePopover()
-            }
-
-            menuButton(
-                id: "todo",
-                icon: "checklist",
-                title: "To-Do Lists",
-                subtitle: "Type tasks in a floating panel (real keyboard)"
-            ) {
-                if NSApp.activationPolicy() != .regular {
-                    NSApp.setActivationPolicy(.regular)
-                }
-                NSApp.activate(ignoringOtherApps: true)
-                PanelManager.shared.spawnTodoWidget()
                 MenuBarManager.shared.closePopover()
             }
         }
@@ -265,7 +307,7 @@ struct MenuBarView: View {
 
             Spacer()
 
-            Text("v1.0.0")
+            Text("v1.5.0")
                 .font(.system(size: 10, weight: .regular))
                 .foregroundStyle(.tertiary)
                 .padding(.trailing, 16)

@@ -36,12 +36,17 @@ enum AuraURLRouter {
         }
     }
 
-    /// Opens floating To-Do with real TextFields — the reliable typing surface.
+    /// Opens floating always-on-top To-Do overlay with real TextFields.
     static func openTodoEditor(focusListID: UUID? = nil) {
         prepareForeground()
         PanelManager.shared.spawnTodoWidget()
+        // Re-assert key window after spawn so typing works immediately.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            prepareForeground()
+            PanelManager.shared.spawnTodoWidget()
+        }
         if let focusListID {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 NotificationCenter.default.post(
                     name: .auraFocusTodoList,
                     object: nil,

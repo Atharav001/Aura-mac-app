@@ -87,7 +87,7 @@ struct TodoWidget: View {
     private var header: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("To-Do")
+                Text("Aura To-Do")
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(LiquidGlass.primaryText)
                 Text(subtitle)
@@ -101,7 +101,7 @@ struct TodoWidget: View {
             ) {
                 withAnimation { showListManager.toggle() }
             }
-            .help("Manage lists · pick up to \(maxColumns) columns")
+            .help("Manage lists · rename, show/hide columns, create lists")
         }
     }
 
@@ -109,9 +109,9 @@ struct TodoWidget: View {
         let cols = columnLists.count
         let open = columnLists.reduce(0) { $0 + $1.incompleteCount }
         if cols <= 1 {
-            return "\(open) open task\(open == 1 ? "" : "s")"
+            return "\(open) open · tap list name to rename"
         }
-        return "\(cols) columns · \(open) open"
+        return "\(cols) lists · \(open) open · tap name to rename"
     }
 
     // MARK: - Compose
