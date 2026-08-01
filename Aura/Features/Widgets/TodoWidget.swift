@@ -7,6 +7,7 @@ struct TodoWidget: View {
     @State private var showListManager = false
     @State private var settingsTick = 0
     @FocusState private var textFieldFocused: Bool
+    @FocusState private var focusedComposeListID: UUID?
     @FocusState private var listNameFocused: Bool
     @FocusState private var editingFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
@@ -35,7 +36,10 @@ struct TodoWidget: View {
     var body: some View {
         VStack(spacing: 12) {
             header
-            composeRow
+            // Single-list mode keeps one top field; multi-column uses per-list fields only.
+            if columnLists.count <= 1 {
+                composeRow
+            }
             if showListManager {
                 listManager
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -48,7 +52,9 @@ struct TodoWidget: View {
         .onAppear {
             publishColumnCount()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                textFieldFocused = true
+                if columnLists.count <= 1 {
+                    textFieldFocused = true
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .settingsDidChange)) { _ in
@@ -216,7 +222,7 @@ struct TodoWidget: View {
         let items = showCompleted ? list.items : list.items.filter { !$0.isCompleted }
 
         return VStack(alignment: .leading, spacing: 8) {
-            // Column header
+            // Column header — tap name to rename
             HStack(spacing: 7) {
                 Capsule()
                     .fill(
@@ -228,10 +234,24 @@ struct TodoWidget: View {
                     )
                     .frame(width: 3.5, height: 14)
 
-                Text(list.name)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(LiquidGlass.primaryText)
-                    .lineLimit(1)
+                if viewModel.editingListID == list.id {
+                    TextField("List name", text: $viewModel.editingListName)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(LiquidGlass.primaryText)
+                        .focused($listNameFocused)
+                        .onSubmit { viewModel.commitRenameList() }
+                        .onExitCommand { viewModel.cancelRenameList() }
+                        .onAppear { listNameFocused = true }
+                } else {
+                    Text(list.name)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(LiquidGlass.primaryText)
+                        .lineLimit(1)
+                        .contentShape(Rectangle())
+                        .onTapGesture { viewModel.beginRenameList(list) }
+                        .help("Click to rename")
+                }
 
                 Spacer(minLength: 0)
 
@@ -244,26 +264,44 @@ struct TodoWidget: View {
             }
             .padding(.horizontal, 4)
 
-            // Quick-add into this column
-            Button {
-                viewModel.activeComposeListID = list.id
-                textFieldFocused = true
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 9, weight: .bold))
-                    Text("Add here")
-                        .font(.system(size: 10, weight: .medium))
-                }
-                .foregroundStyle(list.accentColor.opacity(0.85))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(list.accentColor.opacity(colorScheme == .dark ? 0.10 : 0.08))
+            // Real per-list text field
+            HStack(spacing: 6) {
+                TextField(
+                    "Add to \(list.name)…",
+                    text: Binding(
+                        get: { viewModel.draftBindingValue(for: list.id) },
+                        set: { viewModel.setDraft($0, for: list.id) }
+                    )
                 )
+                .textFieldStyle(.plain)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(LiquidGlass.primaryText)
+                .focused($focusedComposeListID, equals: list.id)
+                .onSubmit {
+                    viewModel.activeComposeListID = list.id
+                    viewModel.addItem(to: list.id)
+                }
+
+                Button {
+                    viewModel.activeComposeListID = list.id
+                    viewModel.addItem(to: list.id)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(list.accentColor)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(list.accentColor.opacity(colorScheme == .dark ? 0.10 : 0.08))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(list.accentColor.opacity(0.35), lineWidth: 1)
+                    )
+            )
 
             if items.isEmpty {
                 VStack(spacing: 6) {

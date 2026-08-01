@@ -1,6 +1,7 @@
 import SwiftUI
 import UserNotifications
 import AppKit
+import Carbon
 import AuraShared
 
 @main
@@ -19,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Retained so AppKit never treats “zero windows” as a reason to exit a menu-bar app.
     private var keepAliveWindow: NSWindow?
     private var quickComposeObserver: NSObjectProtocol?
+    private var quickComposeDistributedObserver: NSObjectProtocol?
+    private var quickComposePoll: Timer?
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
@@ -53,12 +56,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WidgetRegistrar.registerEmbeddedWidgets()
         }
 
-        // Desktop widgets open `aura://compose…` → focused typing panel (real keyboard).
+        // Desktop widgets write a pending compose request, then activate Aura.
+        registerURLEventHandler()
         quickComposeObserver = DarwinNotify.observe(QuickComposeBridge.darwinName) {
             QuickComposePanel.handlePendingIfAny()
         }
-        DispatchQueue.main.async {
-            QuickComposePanel.handlePendingIfAny()
+        quickComposeDistributedObserver = DistributedNotificationCenter.default().addObserver(
+            forName: QuickComposeBridge.distributedName,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                QuickComposePanel.handlePendingIfAny()
+            }
+        }
+        // Poll briefly so a widget tap is never lost to launch/activation races.
+        quickComposePoll = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { _ in
+            Task { @MainActor in
+                QuickComposePanel.handlePendingIfAny()
+            }
+        }
+        for delay in [0.05, 0.25, 0.6, 1.2] as [TimeInterval] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                QuickComposePanel.handlePendingIfAny()
+            }
         }
 
         NotificationCenter.default.addObserver(
@@ -81,10 +102,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        QuickComposePanel.handlePendingIfAny()
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             QuickComposePanel.handle(url: url)
         }
+    }
+
+    private func registerURLEventHandler() {
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleGetURLEvent(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
+    }
+
+    @objc private func handleGetURLEvent(_ event: NSAppleEventDescriptor, withReplyEvent replyEvent: NSAppleEventDescriptor) {
+        guard
+            let urlString = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+            let url = URL(string: urlString)
+        else { return }
+        QuickComposePanel.handle(url: url)
     }
 
     /// Invisible retained window — closing Pomodoro/Stopwatch/etc. must not quit Aura.

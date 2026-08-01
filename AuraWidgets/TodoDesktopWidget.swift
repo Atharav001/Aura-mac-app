@@ -26,7 +26,7 @@ struct TodoDesktopProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodoDesktopEntry>) -> Void) {
-        completion(Timeline(entries: [makeEntry()], policy: .after(Date().addingTimeInterval(20))))
+        completion(Timeline(entries: [makeEntry()], policy: .after(Date().addingTimeInterval(15))))
     }
 
     private func makeEntry() -> TodoDesktopEntry {
@@ -48,7 +48,7 @@ struct TodoDesktopWidget: Widget {
                 }
         }
         .configurationDisplayName("Aura To-Do")
-        .description("Type tasks instantly via Aura’s quick compose — complete, rename, and delete from the widget.")
+        .description("Two lists side by side — tap a list name to rename, tap Add to type a task.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
     }
 }
@@ -61,15 +61,6 @@ struct TodoDesktopWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            // Tap opens Aura’s focused typing panel (real keyboard) immediately.
-            composeLink(
-                url: QuickComposeBridge.composeURL(
-                    listID: displayedLists.first?.id,
-                    placeholder: "Type a new task…"
-                ),
-                placeholder: "Type a new task…",
-                accent: accentBlue
-            )
             columns
         }
         .padding(12)
@@ -84,11 +75,12 @@ struct TodoDesktopWidgetView: View {
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundStyle(primaryText)
             Spacer()
-            Link(destination: QuickComposeBridge.createListURL()) {
+            Button(intent: CreateTodoListIntent()) {
                 Image(systemName: "folder.badge.plus")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(secondaryText)
             }
+            .buttonStyle(.plain)
             .help("New list")
         }
     }
@@ -102,11 +94,12 @@ struct TodoDesktopWidgetView: View {
                 Text("No lists yet")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(tertiaryText)
-                Link(destination: QuickComposeBridge.createListURL()) {
+                Button(intent: CreateTodoListIntent()) {
                     Label("Create a list", systemImage: "plus")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(accentBlue)
                 }
+                .buttonStyle(.plain)
             }
             .frame(maxWidth: .infinity)
             Spacer()
@@ -140,10 +133,10 @@ struct TodoDesktopWidgetView: View {
 
     private var maxItems: Int {
         switch family {
-        case .systemSmall: return 4
+        case .systemSmall: return 5
         case .systemMedium: return 5
-        case .systemLarge: return 7
-        default: return 9
+        case .systemLarge: return 8
+        default: return 10
         }
     }
 
@@ -152,18 +145,25 @@ struct TodoDesktopWidgetView: View {
         let hasCompleted = list.items.contains(where: \.isCompleted)
 
         return VStack(alignment: .leading, spacing: 6) {
+            // Editable list name
             HStack(spacing: 6) {
                 Capsule()
                     .fill(list.accentColor)
                     .frame(width: 3, height: 13)
 
-                Link(destination: QuickComposeBridge.renameListURL(listID: list.id, currentName: list.name)) {
-                    Text(list.name)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(primaryText)
-                        .lineLimit(1)
+                Button(intent: RenameTodoListIntent(listID: list.id, currentName: list.name)) {
+                    HStack(spacing: 4) {
+                        Text(list.name)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(primaryText)
+                            .lineLimit(1)
+                        Image(systemName: "pencil")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(secondaryText)
+                    }
                 }
-                .help("Rename list")
+                .buttonStyle(.plain)
+                .help("Rename \(list.name)")
 
                 Spacer(minLength: 0)
 
@@ -175,11 +175,30 @@ struct TodoDesktopWidgetView: View {
                     .background(Capsule().fill(list.accentColor.opacity(colorScheme == .dark ? 0.22 : 0.14)))
             }
 
-            composeLink(
-                url: QuickComposeBridge.composeURL(listID: list.id, placeholder: "Add to \(list.name)…"),
-                placeholder: "Add to \(list.name)…",
-                accent: list.accentColor
-            )
+            // Per-list add field (opens Aura typing panel)
+            Button(intent: AddTodoIntent(listID: list.id, listName: list.name)) {
+                HStack(spacing: 8) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(list.accentColor)
+                    Text("Add to \(list.name)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(tertiaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(fieldFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(list.accentColor.opacity(0.45), lineWidth: 1)
+                        )
+                )
+            }
+            .buttonStyle(.plain)
 
             if items.isEmpty {
                 Text("No tasks yet")
@@ -207,38 +226,6 @@ struct TodoDesktopWidgetView: View {
         }
     }
 
-    /// Looks like a text field; opens Aura’s focused compose panel with a real keyboard.
-    private func composeLink(url: URL, placeholder: String, accent: Color) -> some View {
-        Link(destination: url) {
-            HStack(spacing: 8) {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accent)
-                Text(placeholder)
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(tertiaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Text("Type")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(accent)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(accent.opacity(0.15)))
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(fieldFill)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(accent.opacity(0.4), lineWidth: 1)
-                    )
-            )
-        }
-    }
-
     private func taskRow(_ item: TodoItem, accent: Color) -> some View {
         HStack(spacing: 6) {
             Button(intent: ToggleTodoIntent(taskID: item.id)) {
@@ -248,7 +235,7 @@ struct TodoDesktopWidgetView: View {
             }
             .buttonStyle(.plain)
 
-            Link(destination: QuickComposeBridge.renameTaskURL(taskID: item.id, currentTitle: item.title)) {
+            Button(intent: RenameTodoIntent(taskID: item.id, currentTitle: item.title)) {
                 Text(item.title)
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(item.isCompleted ? tertiaryText : primaryText)
@@ -257,6 +244,7 @@ struct TodoDesktopWidgetView: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .buttonStyle(.plain)
 
             Button(intent: DeleteTodoIntent(taskID: item.id)) {
                 Image(systemName: "trash")

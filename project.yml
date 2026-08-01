@@ -47,8 +47,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.aura.macos.widgets
         PRODUCT_NAME: AuraWidgets
         INFOPLIST_FILE: AuraWidgets/Info.plist
-        MARKETING_VERSION: "1.0.4"
-        CURRENT_PROJECT_VERSION: "6"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "8"
         SKIP_INSTALL: NO
         CODE_SIGN_ENTITLEMENTS: AuraWidgets/AuraWidgets.entitlements
         GENERATE_INFOPLIST_FILE: NO
@@ -57,7 +57,7 @@ targets:
       path: AuraWidgets/Info.plist
       properties:
         CFBundleDisplayName: Aura Widgets
-        CFBundleShortVersionString: "1.0.4"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.1.0"
+        CFBundleVersion: "8"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

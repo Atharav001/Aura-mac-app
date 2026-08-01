@@ -7,12 +7,16 @@ import AuraShared
 final class TodoViewModel {
     var lists: [TodoList] = []
     var newItemTitle = ""
+    /// Per-column draft text so each list has its own add field.
+    var columnDrafts: [UUID: String] = [:]
     var newListName = ""
     var completedItemID: UUID?
     var activeComposeListID: UUID?
     var isCreatingList = false
     var editingItemID: UUID?
     var editingItemTitle = ""
+    var editingListID: UUID?
+    var editingListName = ""
 
     private var darwinObserver: NSObjectProtocol?
 
@@ -48,9 +52,42 @@ final class TodoViewModel {
 
     func addItem(to listID: UUID? = nil) {
         let target = listID ?? activeComposeListID ?? visibleLists.first?.id
-        SharedDataStore.shared.addItem(title: newItemTitle, toListID: target)
-        newItemTitle = ""
+        let title: String
+        if let target, let draft = columnDrafts[target], !draft.isEmpty {
+            title = draft
+            columnDrafts[target] = ""
+        } else {
+            title = newItemTitle
+            newItemTitle = ""
+        }
+        SharedDataStore.shared.addItem(title: title, toListID: target)
         reload()
+    }
+
+    func draftBindingValue(for listID: UUID) -> String {
+        columnDrafts[listID] ?? ""
+    }
+
+    func setDraft(_ text: String, for listID: UUID) {
+        columnDrafts[listID] = text
+    }
+
+    func beginRenameList(_ list: TodoList) {
+        editingListID = list.id
+        editingListName = list.name
+    }
+
+    func commitRenameList() {
+        guard let id = editingListID else { return }
+        SharedDataStore.shared.renameList(id: id, name: editingListName)
+        editingListID = nil
+        editingListName = ""
+        reload()
+    }
+
+    func cancelRenameList() {
+        editingListID = nil
+        editingListName = ""
     }
 
     func toggleItem(_ item: TodoItem) {

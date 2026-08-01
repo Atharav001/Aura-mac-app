@@ -113,11 +113,14 @@ fi
 if [[ -d "${BUNDLE}/Contents/Frameworks/AuraShared.framework" ]]; then
   sign_path "${BUNDLE}/Contents/Frameworks/AuraShared.framework"
 fi
+sign_path "${BUNDLE}/Contents/MacOS/${APP_NAME}" "${ENTITLEMENTS}"
+# Sign outer app without --deep so we don't overwrite the appex entitlements.
+codesign --force --sign "${SIGN_IDENTITY}" --entitlements "${ENTITLEMENTS}" "${BUNDLE}" 2>/dev/null \
+  || codesign --force --sign - --entitlements "${ENTITLEMENTS}" "${BUNDLE}"
+# Always re-sign the widget extension last with its own entitlements.
 if [[ -d "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex" ]]; then
   sign_path "${BUNDLE}/Contents/PlugIns/AuraWidgets.appex" "AuraWidgets/AuraWidgets.entitlements"
 fi
-sign_path "${BUNDLE}/Contents/MacOS/${APP_NAME}" "${ENTITLEMENTS}"
-sign_path "${BUNDLE}" "${ENTITLEMENTS}"
 
 xattr -cr "${BUNDLE}" 2>/dev/null || true
 
@@ -125,7 +128,11 @@ echo "==> Installing to ${INSTALL} (needed for Edit Widgets)..."
 rm -rf "${INSTALL}"
 cp -R "${BUNDLE}" "${INSTALL}"
 xattr -cr "${INSTALL}" 2>/dev/null || true
-sign_path "${INSTALL}" "${ENTITLEMENTS}"
+codesign --force --sign "${SIGN_IDENTITY}" --entitlements "${ENTITLEMENTS}" "${INSTALL}" 2>/dev/null \
+  || codesign --force --sign - --entitlements "${ENTITLEMENTS}" "${INSTALL}"
+if [[ -d "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" ]]; then
+  sign_path "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" "AuraWidgets/AuraWidgets.entitlements"
+fi
 
 # Register extension with macOS
 if [[ -d "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" ]]; then

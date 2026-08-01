@@ -1,7 +1,83 @@
 import AppIntents
 import Foundation
 import WidgetKit
+import AppKit
 import AuraShared
+
+// MARK: - Open Aura compose helper
+
+@MainActor
+private func openAuraCompose(_ request: QuickComposeBridge.Request) {
+    QuickComposeBridge.writePending(request)
+    let url = QuickComposeBridge.url(
+        action: request.action,
+        listID: request.listID,
+        taskID: request.taskID,
+        placeholder: request.placeholder,
+        seed: request.seedText
+    )
+    // openAppWhenRun activates Aura; also push the URL so the panel opens immediately.
+    NSWorkspace.shared.open(url)
+}
+
+// MARK: - Quick Compose
+
+struct PresentQuickComposeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Type in Aura"
+    static var description = IntentDescription("Open Aura’s typing panel so you can add or rename from a desktop widget.")
+    static var openAppWhenRun = true
+    static var isDiscoverable = false
+
+    @Parameter(title: "Action")
+    var actionRaw: String
+
+    @Parameter(title: "List ID")
+    var listID: String?
+
+    @Parameter(title: "Task ID")
+    var taskID: String?
+
+    @Parameter(title: "Placeholder")
+    var placeholder: String
+
+    @Parameter(title: "Seed")
+    var seed: String
+
+    init() {
+        actionRaw = QuickComposeBridge.Action.addTask.rawValue
+        listID = nil
+        taskID = nil
+        placeholder = "Type a new task…"
+        seed = ""
+    }
+
+    init(
+        action: QuickComposeBridge.Action,
+        listID: UUID? = nil,
+        taskID: UUID? = nil,
+        placeholder: String,
+        seed: String = ""
+    ) {
+        self.actionRaw = action.rawValue
+        self.listID = listID?.uuidString
+        self.taskID = taskID?.uuidString
+        self.placeholder = placeholder
+        self.seed = seed
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let request = QuickComposeBridge.Request(
+            action: QuickComposeBridge.Action(rawValue: actionRaw) ?? .addTask,
+            listID: listID.flatMap(UUID.init(uuidString:)),
+            taskID: taskID.flatMap(UUID.init(uuidString:)),
+            placeholder: placeholder.isEmpty ? "Type here…" : placeholder,
+            seedText: seed
+        )
+        openAuraCompose(request)
+        return .result()
+    }
+}
 
 // MARK: - To-Do
 
@@ -29,7 +105,7 @@ struct ToggleTodoIntent: AppIntent {
 struct AddTodoIntent: AppIntent {
     static var title: LocalizedStringResource = "Add Aura Task"
     static var description = IntentDescription("Type a new task into an Aura list.")
-    static var openAppWhenRun = false
+    static var openAppWhenRun = true
     static var isDiscoverable = true
 
     @Parameter(title: "Task", requestValueDialog: "Type a new task:")
@@ -38,68 +114,70 @@ struct AddTodoIntent: AppIntent {
     @Parameter(title: "List ID")
     var listID: String?
 
+    @Parameter(title: "List Name")
+    var listName: String
+
     init() {
         title = ""
         listID = nil
+        listName = "List"
     }
 
-    init(listID: UUID?) {
+    init(listID: UUID?, listName: String) {
         self.title = ""
         self.listID = listID?.uuidString
+        self.listName = listName
     }
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Add \(\.$title)")
+        Summary("Add \(\.$title) to \(\.$listName)")
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        // Always present a typing dialog so the widget has a real “text field” flow.
-        var text = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty {
-            text = try await $title.requestValue(
-                IntentDialog("Type a new task:")
-            )
-            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        guard !text.isEmpty else { return .result() }
-
         let target = listID.flatMap(UUID.init(uuidString:))
-        SharedDataStore.shared.addItem(title: text, toListID: target)
-        reloadWidgets()
+        openAuraCompose(
+            QuickComposeBridge.Request(
+                action: .addTask,
+                listID: target,
+                placeholder: "Add to \(listName)…"
+            )
+        )
         return .result()
     }
 }
 
 struct RenameTodoIntent: AppIntent {
     static var title: LocalizedStringResource = "Rename Aura Task"
-    static var openAppWhenRun = false
+    static var openAppWhenRun = true
     static var isDiscoverable = true
 
     @Parameter(title: "Task ID")
     var taskID: String
 
-    @Parameter(title: "New title", requestValueDialog: "Rename task to:")
-    var newTitle: String
+    @Parameter(title: "Current title")
+    var currentTitle: String
 
     init() {
         taskID = ""
-        newTitle = ""
+        currentTitle = ""
     }
 
     init(taskID: UUID, currentTitle: String) {
         self.taskID = taskID.uuidString
-        self.newTitle = currentTitle
+        self.currentTitle = currentTitle
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard let id = UUID(uuidString: taskID) else { return .result() }
-        let text = try await $newTitle.requestValue(IntentDialog("Rename task to:"))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return .result() }
-        SharedDataStore.shared.renameItem(id: id, title: text)
-        reloadWidgets()
+        openAuraCompose(
+            QuickComposeBridge.Request(
+                action: .renameTask,
+                taskID: UUID(uuidString: taskID),
+                placeholder: "Rename task",
+                seedText: currentTitle
+            )
+        )
         return .result()
     }
 }
@@ -148,39 +226,41 @@ struct ClearCompletedTodoIntent: AppIntent {
 
 struct RenameTodoListIntent: AppIntent {
     static var title: LocalizedStringResource = "Rename Aura List"
-    static var openAppWhenRun = false
+    static var openAppWhenRun = true
 
     @Parameter(title: "List ID")
     var listID: String
 
-    @Parameter(title: "List name", requestValueDialog: "Rename list to:")
-    var name: String
+    @Parameter(title: "Current name")
+    var currentName: String
 
     init() {
         listID = ""
-        name = ""
+        currentName = ""
     }
 
     init(listID: UUID, currentName: String) {
         self.listID = listID.uuidString
-        self.name = currentName
+        self.currentName = currentName
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard let id = UUID(uuidString: listID) else { return .result() }
-        var text = try await $name.requestValue(IntentDialog("Rename list to:"))
-        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return .result() }
-        SharedDataStore.shared.renameList(id: id, name: text)
-        reloadWidgets()
+        openAuraCompose(
+            QuickComposeBridge.Request(
+                action: .renameList,
+                listID: UUID(uuidString: listID),
+                placeholder: "Rename list",
+                seedText: currentName
+            )
+        )
         return .result()
     }
 }
 
 struct CreateTodoListIntent: AppIntent {
     static var title: LocalizedStringResource = "Create Aura List"
-    static var openAppWhenRun = false
+    static var openAppWhenRun = true
     static var isDiscoverable = true
 
     @Parameter(title: "List name", requestValueDialog: "Name for the new list?")
@@ -191,14 +271,13 @@ struct CreateTodoListIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        var text = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty {
-            text = try await $name.requestValue(IntentDialog("Name for the new list?"))
-            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        guard !text.isEmpty else { return .result() }
-        _ = SharedDataStore.shared.addList(name: text)
-        reloadWidgets()
+        openAuraCompose(
+            QuickComposeBridge.Request(
+                action: .createList,
+                placeholder: "Name your new list",
+                seedText: name
+            )
+        )
         return .result()
     }
 }
@@ -311,7 +390,7 @@ struct SetPomodoroMinutesIntent: AppIntent {
 
 struct SetCustomPomodoroMinutesIntent: AppIntent {
     static var title: LocalizedStringResource = "Custom Aura Pomodoro Minutes"
-    static var openAppWhenRun = false
+    static var openAppWhenRun = true
 
     @Parameter(title: "Minutes", requestValueDialog: "Focus / break length in minutes:")
     var minutes: Int
@@ -320,24 +399,13 @@ struct SetCustomPomodoroMinutesIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let value = try await $minutes.requestValue(IntentDialog("Minutes (1–180):"))
-        let clamped = max(1, min(180, value))
-        SharedDataStore.shared.updatePomodoro { snap in
-            switch snap.phase {
-            case .focus: snap.focusMinutes = clamped
-            case .shortBreak: snap.shortBreakMinutes = clamped
-            case .longBreak: snap.longBreakMinutes = clamped
-            }
-            let dur = TimeInterval(clamped * 60)
-            snap.totalTime = dur
-            snap.timeRemaining = dur
-            if snap.state == .running {
-                snap.endDate = Date().addingTimeInterval(dur)
-            } else {
-                snap.endDate = nil
-            }
-        }
-        reloadWidgets()
+        openAuraCompose(
+            QuickComposeBridge.Request(
+                action: .customPomodoroMinutes,
+                placeholder: "Minutes (1–180)",
+                seedText: "\(SharedDataStore.shared.pomodoro.focusMinutes)"
+            )
+        )
         return .result()
     }
 }

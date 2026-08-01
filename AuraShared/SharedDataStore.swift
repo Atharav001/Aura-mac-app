@@ -19,8 +19,9 @@ public struct AuraSharedPayload: Codable, Equatable, Sendable {
     }
 
     public static var `default`: AuraSharedPayload {
-        let inbox = TodoList(name: "Inbox", colorHex: "5B8CFF", sortOrder: 0, isPinnedVisible: true)
-        return AuraSharedPayload(lists: [inbox], pomodoro: PomodoroSnapshot())
+        let work = TodoList(name: "Work", colorHex: "5B8CFF", sortOrder: 0, isPinnedVisible: true)
+        let personal = TodoList(name: "Personal", colorHex: "34D399", sortOrder: 1, isPinnedVisible: true)
+        return AuraSharedPayload(lists: [work, personal], pomodoro: PomodoroSnapshot(), schemaVersion: 3)
     }
 }
 
@@ -135,14 +136,18 @@ public final class SharedDataStore: @unchecked Sendable {
                   let decoded = try? decoder.decode(AuraSharedPayload.self, from: data),
                   !decoded.lists.isEmpty || decoded.schemaVersion >= 2
             else { continue }
+            let before = decoded.schemaVersion
             lock.withLock { payload = normalized(decoded) }
+            if payload.schemaVersion != before { save() }
             return
         }
 
         if let defaults = UserDefaults(suiteName: AuraConstants.appGroupID),
            let data = defaults.data(forKey: "payload"),
            let decoded = try? decoder.decode(AuraSharedPayload.self, from: data) {
+            let before = decoded.schemaVersion
             lock.withLock { payload = normalized(decoded) }
+            if payload.schemaVersion != before { save() }
             return
         }
     }
@@ -152,9 +157,28 @@ public final class SharedDataStore: @unchecked Sendable {
         if next.lists.isEmpty {
             next.lists = AuraSharedPayload.default.lists
         }
+        // Migrate single “Inbox” installs to two named columns (Work + Personal).
+        if next.schemaVersion < 3, next.lists.count == 1, next.lists[0].name == "Inbox" {
+            next.lists[0].name = "Work"
+            next.lists[0].isPinnedVisible = true
+            next.lists.append(
+                TodoList(name: "Personal", colorHex: "34D399", sortOrder: 1, isPinnedVisible: true)
+            )
+            next.schemaVersion = 3
+        } else if next.schemaVersion < 3 {
+            next.schemaVersion = 3
+        }
         // Ensure at least one list is visible for multi-list widgets.
         if !next.lists.contains(where: \.isPinnedVisible) {
             next.lists[0].isPinnedVisible = true
+        }
+        // Medium desktop widget needs two pinned columns when two+ lists exist.
+        let pinned = next.lists.filter(\.isPinnedVisible).count
+        if next.lists.count >= 2, pinned < 2 {
+            for index in next.lists.indices where !next.lists[index].isPinnedVisible {
+                next.lists[index].isPinnedVisible = true
+                if next.lists.filter(\.isPinnedVisible).count >= 2 { break }
+            }
         }
         return next
     }
