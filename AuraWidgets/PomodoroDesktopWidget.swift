@@ -111,13 +111,12 @@ struct PomodoroDesktopWidgetView: View {
 
                 VStack(spacing: 2) {
                     // Tap time → Aura quick compose (real keyboard)
-                    Button(intent: SetCustomPomodoroMinutesIntent()) {
+                    Link(destination: QuickComposeBridge.pomodoroMinutesURL()) {
                         Text(snap.formattedTime)
                             .font(.system(size: family == .systemSmall ? 22 : 28, weight: .bold, design: .rounded))
                             .foregroundStyle(primaryText)
                             .monospacedDigit()
                     }
-                    .buttonStyle(.plain)
                     .help("Tap to type a custom duration")
 
                     Text(stateLabel)

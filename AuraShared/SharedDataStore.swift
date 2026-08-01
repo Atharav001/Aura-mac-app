@@ -11,7 +11,7 @@ public struct AuraSharedPayload: Codable, Equatable, Sendable {
     public init(
         lists: [TodoList] = [],
         pomodoro: PomodoroSnapshot = PomodoroSnapshot(),
-        schemaVersion: Int = 2
+        schemaVersion: Int = 4
     ) {
         self.lists = lists
         self.pomodoro = pomodoro
@@ -168,6 +168,31 @@ public final class SharedDataStore: @unchecked Sendable {
         } else if next.schemaVersion < 3 {
             next.schemaVersion = 3
         }
+
+        // Rename generic list titles and ensure two pinned columns for the desktop widget.
+        if next.schemaVersion < 4 {
+            let generic = Set(["General", "Inbox", "List", "Tasks", "Todo"])
+            let sorted = next.lists.sorted { $0.sortOrder < $1.sortOrder }
+            if sorted.count == 1, generic.contains(sorted[0].name) {
+                if let i = next.lists.firstIndex(where: { $0.id == sorted[0].id }) {
+                    next.lists[i].name = "Work"
+                    next.lists[i].isPinnedVisible = true
+                }
+                next.lists.append(
+                    TodoList(name: "Personal", colorHex: "34D399", sortOrder: 1, isPinnedVisible: true)
+                )
+            } else {
+                for (offset, list) in sorted.enumerated() {
+                    guard generic.contains(list.name),
+                          let i = next.lists.firstIndex(where: { $0.id == list.id })
+                    else { continue }
+                    next.lists[i].name = offset == 0 ? "Work" : "Personal"
+                    next.lists[i].isPinnedVisible = true
+                }
+            }
+            next.schemaVersion = 4
+        }
+
         // Ensure at least one list is visible for multi-list widgets.
         if !next.lists.contains(where: \.isPinnedVisible) {
             next.lists[0].isPinnedVisible = true

@@ -2,6 +2,7 @@ import SwiftUI
 import UserNotifications
 import AppKit
 import Carbon
+import CoreServices
 import AuraShared
 
 @main
@@ -82,6 +83,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // Keep Launch Services URL claim fresh so desktop-widget taps open Aura.
+        DispatchQueue.global(qos: .utility).async {
+            let appURL = URL(fileURLWithPath: "/Applications/Aura.app")
+            LSRegisterURL(appURL as CFURL, true)
+        }
+
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleStartPomodoro),
@@ -108,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            QuickComposePanel.handle(url: url)
+            AuraURLRouter.handle(url)
         }
     }
 
@@ -126,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let urlString = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
             let url = URL(string: urlString)
         else { return }
-        QuickComposePanel.handle(url: url)
+        AuraURLRouter.handle(url)
     }
 
     /// Invisible retained window — closing Pomodoro/Stopwatch/etc. must not quit Aura.

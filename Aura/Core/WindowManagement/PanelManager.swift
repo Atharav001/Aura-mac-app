@@ -67,6 +67,11 @@ final class PanelManager: @unchecked Sendable {
 
     @MainActor
     func spawnTodoWidget(size: NSSize? = nil) {
+        if NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+
         let maxCols = min(3, max(2, Int(DataStore.shared.double(for: .todoMaxColumns, default: 3))))
         let visible = max(1, min(maxCols, SharedDataStore.shared.visibleLists.count))
         let defaultSize = NSSize(
@@ -77,6 +82,10 @@ final class PanelManager: @unchecked Sendable {
             WidgetContainer(usesAdaptiveScale: false, designWidth: 640, designHeight: 480) {
                 TodoWidget()
             }
+        }
+
+        if let panel = panel(for: panelID) {
+            panel.makeKeyAndOrderFront(nil)
         }
 
         if let todoColumnObserver {

@@ -9,13 +9,13 @@ final class FloatingPanel: NSPanel {
     init(contentView: NSView, size: NSSize) {
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.nonactivatingPanel, .borderless, .resizable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .borderless],
             backing: .buffered,
             defer: false
         )
         isFloatingPanel = true
         level = .floating
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .moveToActiveSpace]
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
@@ -26,7 +26,8 @@ final class FloatingPanel: NSPanel {
         // when this was the last visible window in a SwiftUI Settings-only app.
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
-        becomesKeyOnlyIfNeeded = true
+        // Must become key so To-Do TextFields accept typing.
+        becomesKeyOnlyIfNeeded = false
         contentMinSize = NSSize(width: 180, height: 150)
         minSize = NSSize(width: 180, height: 150)
         maxSize = NSSize(width: 900, height: 1100)
@@ -51,7 +52,7 @@ final class FloatingPanel: NSPanel {
     }
 
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeMain: Bool { true }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.keyCode == 13 && event.modifierFlags.contains(.command) {

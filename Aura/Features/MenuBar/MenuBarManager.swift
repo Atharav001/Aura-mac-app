@@ -15,7 +15,7 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
         popover = NSPopover()
         popover.behavior = .transient
         popover.animates = true
-        popover.contentSize = NSSize(width: 320, height: 420)
+        popover.contentSize = NSSize(width: 320, height: 520)
 
         super.init()
 
@@ -42,7 +42,7 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
 
     private func configurePopover() {
         let hostingController = NSHostingController(rootView: MenuBarView(viewModel: viewModel))
-        hostingController.view.frame = NSRect(x: 0, y: 0, width: 320, height: 420)
+        hostingController.view.frame = NSRect(x: 0, y: 0, width: 320, height: 520)
         popover.contentViewController = hostingController
         popover.delegate = self
     }

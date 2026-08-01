@@ -1,14 +1,23 @@
 import SwiftUI
 import AppKit
+import AuraShared
 
 struct MenuBarView: View {
     let viewModel: MenuBarViewModel
     @State private var hoveredButton: String?
     @State private var appSettings = AppSettingsManager.shared
+    @State private var quickTask = ""
+    @State private var quickListID: UUID?
+    @FocusState private var quickFocused: Bool
+
+    private var lists: [TodoList] { SharedDataStore.shared.lists }
 
     var body: some View {
         VStack(spacing: 0) {
             headerSection
+            Divider().overlay(.primary.opacity(0.08)).padding(.horizontal, 16)
+
+            quickAddSection
             Divider().overlay(.primary.opacity(0.08)).padding(.horizontal, 16)
 
             commandCenterSection
@@ -23,6 +32,79 @@ struct MenuBarView: View {
         .padding(.bottom, 4)
         .glassmorphic(opacity: 0.28, material: .popover, blendingMode: .behindWindow, cornerRadius: 14)
         .tint(appSettings.accentColor)
+        .onAppear {
+            if quickListID == nil {
+                quickListID = SharedDataStore.shared.visibleLists.first?.id
+                    ?? SharedDataStore.shared.lists.first?.id
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                quickFocused = true
+            }
+        }
+    }
+
+    // MARK: - Quick Add (real TextField — always works)
+
+    private var quickAddSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionLabel("TYPE A TASK")
+
+            if lists.count > 1 {
+                Picker("List", selection: Binding(
+                    get: { quickListID ?? lists[0].id },
+                    set: { quickListID = $0 }
+                )) {
+                    ForEach(lists) { list in
+                        Text(list.name).tag(list.id)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            HStack(spacing: 8) {
+                TextField("Type a new task…", text: $quickTask)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13, weight: .medium))
+                    .focused($quickFocused)
+                    .onSubmit(submitQuickTask)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
+                    )
+
+                Button(action: submitQuickTask) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.32, green: 0.55, blue: 1.0))
+                }
+                .buttonStyle(.plain)
+                .help("Add task")
+            }
+
+            Button {
+                MenuBarManager.shared.closePopover()
+                AuraURLRouter.openTodoEditor(focusListID: quickListID)
+            } label: {
+                Label("Open full To-Do editor", systemImage: "rectangle.and.pencil.and.ellipsis")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+
+    private func submitQuickTask() {
+        let trimmed = quickTask.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        SharedDataStore.shared.addItem(title: trimmed, toListID: quickListID)
+        quickTask = ""
+        quickFocused = true
     }
 
     // MARK: - Header
@@ -107,8 +189,12 @@ struct MenuBarView: View {
                 id: "todo",
                 icon: "checklist",
                 title: "To-Do Lists",
-                subtitle: "Manage lists for desktop widgets"
+                subtitle: "Type tasks in a floating panel (real keyboard)"
             ) {
+                if NSApp.activationPolicy() != .regular {
+                    NSApp.setActivationPolicy(.regular)
+                }
+                NSApp.activate(ignoringOtherApps: true)
                 PanelManager.shared.spawnTodoWidget()
                 MenuBarManager.shared.closePopover()
             }

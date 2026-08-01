@@ -54,12 +54,20 @@ struct TodoWidget: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 if columnLists.count <= 1 {
                     textFieldFocused = true
+                } else if let first = columnLists.first {
+                    focusedComposeListID = first.id
                 }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .settingsDidChange)) { _ in
             settingsTick += 1
             publishColumnCount()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .auraFocusTodoList)) { note in
+            if let id = note.userInfo?["listID"] as? UUID {
+                viewModel.activeComposeListID = id
+                focusedComposeListID = id
+            }
         }
         .onChange(of: columnLists.count) { _, _ in
             publishColumnCount()

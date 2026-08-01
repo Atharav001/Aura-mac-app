@@ -5,40 +5,26 @@ import AuraShared
 import WidgetKit
 #endif
 
-/// Tiny always-on-top typing panel opened from desktop widgets so users can type immediately.
+/// Tiny always-on-top typing panel — AppKit text field so keyboard focus actually works.
 @MainActor
 enum QuickComposePanel {
     private static var panel: KeyableComposePanel?
-    private static var hosting: NSHostingView<QuickComposeView>?
     private static var previousActivationPolicy: NSApplication.ActivationPolicy?
+    private static var textField: NSTextField?
 
     static func present(_ request: QuickComposeBridge.Request) {
-        // Menu-bar (.accessory) apps cannot reliably take keyboard focus.
-        // Temporarily become a regular app so the TextField accepts typing.
-        if NSApp.activationPolicy() != .regular {
-            previousActivationPolicy = NSApp.activationPolicy()
-            NSApp.setActivationPolicy(.regular)
-        }
-
-        let view = QuickComposeView(request: request) {
-            dismiss()
-        }
+        prepareForKeyboard()
 
         if let existing = panel {
-            let host = NSHostingView(rootView: view)
-            host.frame = NSRect(x: 0, y: 0, width: 440, height: 104)
-            existing.contentView = host
-            hosting = host
+            configure(existing, request: request)
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            focusTextField()
             return
         }
 
-        let host = NSHostingView(rootView: view)
-        host.frame = NSRect(x: 0, y: 0, width: 440, height: 104)
-
         let window = KeyableComposePanel(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 104),
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 118),
             styleMask: [.titled, .fullSizeContentView, .closable],
             backing: .buffered,
             defer: false
@@ -55,27 +41,29 @@ enum QuickComposePanel {
         window.hidesOnDeactivate = false
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .moveToActiveSpace]
-        window.contentView = host
-        window.minSize = NSSize(width: 360, height: 96)
-        window.maxSize = NSSize(width: 640, height: 140)
+        window.minSize = NSSize(width: 360, height: 100)
+        window.maxSize = NSSize(width: 700, height: 160)
 
         if let screen = NSScreen.main?.visibleFrame {
-            window.setFrameOrigin(CGPoint(x: screen.midX - 220, y: screen.midY + 80))
+            window.setFrameOrigin(CGPoint(x: screen.midX - 230, y: screen.midY + 90))
         }
 
+        configure(window, request: request)
         panel = window
-        hosting = host
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        focusTextField()
     }
 
     static func dismiss() {
         panel?.orderOut(nil)
+        textField = nil
         restoreActivationPolicyIfNeeded()
     }
 
     static func handle(url: URL) {
-        if let request = QuickComposeBridge.request(from: url) {
+        if url.host == "compose" || url.host == nil,
+           let request = QuickComposeBridge.request(from: url) {
             present(request)
             return
         }
@@ -85,6 +73,93 @@ enum QuickComposePanel {
     static func handlePendingIfAny() {
         if let pending = QuickComposeBridge.consumePending() {
             present(pending)
+        }
+    }
+
+    // MARK: - Build UI
+
+    private static func configure(_ window: KeyableComposePanel, request: QuickComposeBridge.Request) {
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 460, height: 118))
+        container.wantsLayer = true
+
+        let effect = NSVisualEffectView(frame: container.bounds)
+        effect.autoresizingMask = [.width, .height]
+        effect.material = .hudWindow
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = 16
+        effect.layer?.masksToBounds = true
+        container.addSubview(effect)
+
+        let title = NSTextField(labelWithString: request.placeholder)
+        title.font = .systemFont(ofSize: 11, weight: .semibold)
+        title.textColor = .secondaryLabelColor
+        title.frame = NSRect(x: 18, y: 78, width: 420, height: 16)
+        container.addSubview(title)
+
+        let field = NSTextField(frame: NSRect(x: 18, y: 36, width: 300, height: 30))
+        field.stringValue = request.seedText
+        field.placeholderString = request.placeholder
+        field.isBezeled = true
+        field.bezelStyle = .roundedBezel
+        field.isEditable = true
+        field.isSelectable = true
+        field.font = .systemFont(ofSize: 15, weight: .medium)
+        field.target = ComposeActionTarget.shared
+        field.action = #selector(ComposeActionTarget.submit(_:))
+        container.addSubview(field)
+        textField = field
+
+        let save = NSButton(frame: NSRect(x: 328, y: 34, width: 70, height: 32))
+        save.title = saveLabel(for: request.action)
+        save.bezelStyle = .rounded
+        save.keyEquivalent = "\r"
+        save.target = ComposeActionTarget.shared
+        save.action = #selector(ComposeActionTarget.submit(_:))
+        container.addSubview(save)
+
+        let cancel = NSButton(frame: NSRect(x: 404, y: 34, width: 36, height: 32))
+        cancel.title = "✕"
+        cancel.bezelStyle = .rounded
+        cancel.keyEquivalent = "\u{1b}"
+        cancel.target = ComposeActionTarget.shared
+        cancel.action = #selector(ComposeActionTarget.cancel(_:))
+        container.addSubview(cancel)
+
+        ComposeActionTarget.shared.request = request
+        ComposeActionTarget.shared.field = field
+
+        window.contentView = container
+    }
+
+    private static func saveLabel(for action: QuickComposeBridge.Action) -> String {
+        switch action {
+        case .addTask: return "Add"
+        case .renameTask, .renameList: return "Save"
+        case .createList: return "Create"
+        case .customPomodoroMinutes: return "Set"
+        }
+    }
+
+    private static func prepareForKeyboard() {
+        if NSApp.activationPolicy() != .regular {
+            previousActivationPolicy = NSApp.activationPolicy()
+            NSApp.setActivationPolicy(.regular)
+        }
+    }
+
+    private static func focusTextField() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            guard let panel, let textField else { return }
+            panel.makeKeyAndOrderFront(nil)
+            panel.makeFirstResponder(textField)
+            textField.selectText(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            guard let panel, let textField else { return }
+            panel.makeFirstResponder(textField)
         }
     }
 
@@ -101,115 +176,8 @@ enum QuickComposePanel {
             NSApp.setActivationPolicy(.accessory)
         }
     }
-}
 
-/// NSPanel that can become key so the TextField accepts typing immediately.
-private final class KeyableComposePanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
-}
-
-private struct QuickComposeView: View {
-    let request: QuickComposeBridge.Request
-    let onDismiss: () -> Void
-
-    @State private var text: String = ""
-    @FocusState private var focused: Bool
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(request.placeholder)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 10) {
-                Image(systemName: iconName)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.35, green: 0.55, blue: 1.0))
-
-                TextField(request.placeholder, text: $text)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundStyle(colorScheme == .dark ? .white : .black.opacity(0.9))
-                    .focused($focused)
-                    .onSubmit(save)
-
-                Button(action: save) {
-                    Text(saveLabel)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(
-                            Capsule().fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 0.32, green: 0.55, blue: 1.0),
-                                        Color(red: 0.25, green: 0.75, blue: 0.85)
-                                    ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                        )
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.defaultAction)
-
-                Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(Color.primary.opacity(0.08)))
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            ZStack {
-                VisualEffectView(material: .hudWindow, blendingMode: .behindWindow, cornerRadius: 18)
-                Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.04)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(colorScheme == .dark ? 0.16 : 0.5), lineWidth: 1)
-        )
-        .padding(6)
-        .onAppear {
-            text = request.seedText
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                focused = true
-            }
-        }
-    }
-
-    private var iconName: String {
-        switch request.action {
-        case .addTask: return "square.and.pencil"
-        case .renameTask, .renameList: return "pencil"
-        case .createList: return "folder.badge.plus"
-        case .customPomodoroMinutes: return "timer"
-        }
-    }
-
-    private var saveLabel: String {
-        switch request.action {
-        case .addTask: return "Add"
-        case .renameTask, .renameList: return "Save"
-        case .createList: return "Create"
-        case .customPomodoroMinutes: return "Set"
-        }
-    }
-
-    private func save() {
+    fileprivate static func commit(request: QuickComposeBridge.Request, text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
@@ -255,6 +223,27 @@ private struct QuickComposeView: View {
         WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.todoWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.pomodoroWidgetKind)
         #endif
-        onDismiss()
+        dismiss()
+    }
+}
+
+private final class KeyableComposePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+@MainActor
+private final class ComposeActionTarget: NSObject {
+    static let shared = ComposeActionTarget()
+    var request: QuickComposeBridge.Request?
+    weak var field: NSTextField?
+
+    @objc func submit(_ sender: Any?) {
+        guard let request, let field else { return }
+        QuickComposePanel.commit(request: request, text: field.stringValue)
+    }
+
+    @objc func cancel(_ sender: Any?) {
+        QuickComposePanel.dismiss()
     }
 }
