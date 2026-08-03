@@ -4,9 +4,7 @@ import SwiftUI
 final class MenuBarManager: NSObject, @unchecked Sendable {
     static let shared = MenuBarManager()
 
-    private static let popoverWidth: CGFloat = 320
-    private static let popoverMinHeight: CGFloat = 560
-    private static let popoverMaxHeight: CGFloat = 600
+    static let popoverWidth: CGFloat = 320
 
     private let statusItem: NSStatusItem
     private let popover: NSPopover
@@ -21,7 +19,7 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
         // Fully manual dismiss — prevents SwiftUI button actions from being cancelled.
         popover.behavior = .applicationDefined
         popover.animates = false
-        popover.contentSize = NSSize(width: Self.popoverWidth, height: Self.popoverMinHeight)
+        popover.contentSize = NSSize(width: Self.popoverWidth, height: 1)
 
         super.init()
 
@@ -50,27 +48,41 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
         let root = MenuBarView(viewModel: viewModel)
         let hostingController = NSHostingController(rootView: root)
         self.hostingController = hostingController
+        if #available(macOS 13.0, *) {
+            hostingController.sizingOptions = [.intrinsicContentSize]
+        }
         hostingController.view.frame = NSRect(
             x: 0,
             y: 0,
             width: Self.popoverWidth,
-            height: Self.popoverMinHeight
+            height: 1
         )
         popover.contentViewController = hostingController
-        popover.contentSize = NSSize(width: Self.popoverWidth, height: Self.popoverMinHeight)
         popover.delegate = self
+        updatePopoverContentSize()
     }
 
+    /// Size the popover to the SwiftUI content — no forced min height that leaves empty chrome.
     private func updatePopoverContentSize() {
         guard let hostingController else { return }
+
         hostingController.view.layoutSubtreeIfNeeded()
-        let fitting = hostingController.view.fittingSize
-        let height = min(
-            Self.popoverMaxHeight,
-            max(Self.popoverMinHeight, fitting.height > 0 ? fitting.height : Self.popoverMinHeight)
-        )
+
+        let proposal = NSSize(width: Self.popoverWidth, height: CGFloat.greatestFiniteMagnitude)
+        var fitting = hostingController.sizeThatFits(in: proposal)
+        if fitting.height <= 1 {
+            fitting = hostingController.view.fittingSize
+        }
+        if fitting.height <= 1 {
+            fitting.height = hostingController.view.intrinsicContentSize.height
+        }
+
+        let screenMax = (NSScreen.main?.visibleFrame.height ?? 900) * 0.9
+        let height = min(max(ceil(fitting.height), 120), screenMax)
         let size = NSSize(width: Self.popoverWidth, height: height)
-        hostingController.view.frame = NSRect(origin: .zero, size: size)
+
+        hostingController.preferredContentSize = size
+        hostingController.view.setFrameSize(size)
         popover.contentSize = size
     }
 
@@ -83,12 +95,12 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
                 configurePopover()
             }
             NSApp.activate(ignoringOtherApps: true)
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             updatePopoverContentSize()
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            // Re-measure after first layout pass so focus/list pickers don't clip.
             DispatchQueue.main.async { [weak self] in
                 self?.updatePopoverContentSize()
             }
-            // Make sure the popover window accepts clicks.
             popover.contentViewController?.view.window?.makeKey()
             startEventMonitor()
         }

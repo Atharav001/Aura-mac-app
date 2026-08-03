@@ -14,27 +14,26 @@ struct MenuBarView: View {
     private var lists: [TodoList] { SharedDataStore.shared.lists }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 0) {
-                headerSection
-                Divider().padding(.horizontal, 16)
+        // No forced min-height / ScrollView shell — size exactly to content so
+        // AppKit's NSPopover isn't padded by empty chrome or clipping rows.
+        VStack(spacing: 0) {
+            headerSection
+            Divider().padding(.horizontal, 16)
 
-                quickAddSection
-                Divider().padding(.horizontal, 16)
+            quickAddSection
+            Divider().padding(.horizontal, 16)
 
-                commandCenterSection
-                Divider().padding(.horizontal, 16)
+            commandCenterSection
+            Divider().padding(.horizontal, 16)
 
-                settingsRow
-                Divider().padding(.horizontal, 16)
-                footerSection
-            }
-            .padding(.bottom, 2)
+            settingsRow
+            Divider().padding(.horizontal, 16)
+            footerSection
         }
-        .frame(width: 320)
-        .frame(maxHeight: 600)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: MenuBarManager.popoverWidth)
+        .fixedSize(horizontal: true, vertical: true)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.92))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
         .onAppear {
             SharedDataStore.shared.reloadFromDisk()
