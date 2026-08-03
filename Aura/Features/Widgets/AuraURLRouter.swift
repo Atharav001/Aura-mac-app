@@ -5,7 +5,6 @@ import AuraShared
 import WidgetKit
 #endif
 
-/// Routes `aura://` deep links from desktop widgets into Aura.
 @MainActor
 enum AuraURLRouter {
     static func handle(_ url: URL) {
@@ -13,38 +12,28 @@ enum AuraURLRouter {
             return
         }
 
-        // Always bring Aura forward so the user sees the typing UI.
-        prepareForeground()
+        NSApp.activate(ignoringOtherApps: true)
 
         switch url.host {
         case WidgetDeepLink.Host.compose.rawValue:
             QuickComposePanel.handle(url: url)
-
         case WidgetDeepLink.Host.action.rawValue:
             performSilentAction(url)
-
         case WidgetDeepLink.Host.panel.rawValue:
             openTodoPanel(url)
-
         default:
             if QuickComposeBridge.request(from: url) != nil {
                 QuickComposePanel.handle(url: url)
             } else {
-                // Unknown aura:// → open the full To-Do editor (safe default).
                 openTodoPanel(url)
             }
         }
     }
 
-    /// Opens floating always-on-top To-Do overlay with real TextFields.
     static func openTodoEditor(focusListID: UUID? = nil) {
-        prepareForeground()
+        // Keep menu-bar (.accessory) policy — switching to .regular broke button clicks.
+        NSApp.activate(ignoringOtherApps: true)
         PanelManager.shared.spawnTodoWidget()
-        // Re-assert key window after spawn so typing works immediately.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            prepareForeground()
-            PanelManager.shared.spawnTodoWidget()
-        }
         if let focusListID {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 NotificationCenter.default.post(
@@ -57,7 +46,7 @@ enum AuraURLRouter {
     }
 
     static func openQuickCompose(forListID listID: UUID?, listName: String) {
-        prepareForeground()
+        NSApp.activate(ignoringOtherApps: true)
         QuickComposePanel.present(
             QuickComposeBridge.Request(
                 action: .addTask,
@@ -65,13 +54,6 @@ enum AuraURLRouter {
                 placeholder: "Add to \(listName)…"
             )
         )
-    }
-
-    private static func prepareForeground() {
-        if NSApp.activationPolicy() != .regular {
-            NSApp.setActivationPolicy(.regular)
-        }
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     private static func performSilentAction(_ url: URL) {
@@ -99,7 +81,6 @@ enum AuraURLRouter {
                 }
             }
         }
-
         reloadWidgets()
     }
 
@@ -113,6 +94,7 @@ enum AuraURLRouter {
         #if canImport(WidgetKit)
         WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.todoWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.pomodoroWidgetKind)
+        WidgetCenter.shared.reloadAllTimelines()
         #endif
     }
 }

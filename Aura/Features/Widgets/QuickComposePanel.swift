@@ -143,10 +143,9 @@ enum QuickComposePanel {
     }
 
     private static func prepareForKeyboard() {
-        if NSApp.activationPolicy() != .regular {
-            previousActivationPolicy = NSApp.activationPolicy()
-            NSApp.setActivationPolicy(.regular)
-        }
+        // Prefer staying accessory so menu-bar clicks keep working.
+        previousActivationPolicy = nil
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private static func focusTextField() {

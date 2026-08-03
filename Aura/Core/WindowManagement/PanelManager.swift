@@ -67,9 +67,7 @@ final class PanelManager: @unchecked Sendable {
 
     @MainActor
     func spawnTodoWidget(size: NSSize? = nil) {
-        if NSApp.activationPolicy() != .regular {
-            NSApp.setActivationPolicy(.regular)
-        }
+        // Stay accessory — forcing .regular was killing menu-bar click handling.
         NSApp.activate(ignoringOtherApps: true)
 
         let maxCols = min(3, max(2, Int(DataStore.shared.double(for: .todoMaxColumns, default: 3))))

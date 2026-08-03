@@ -7,9 +7,10 @@ final class FloatingPanel: NSPanel {
     var onClose: ((UUID) -> Void)?
 
     init(contentView: NSView, size: NSSize) {
+        // Never combine .borderless with .titled — it breaks mouse hits.
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .borderless],
+            styleMask: [.borderless, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -22,11 +23,8 @@ final class FloatingPanel: NSPanel {
         isMovableByWindowBackground = true
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
-        // Keep panels managed by PanelManager — auto-release on close can tear down the process
-        // when this was the last visible window in a SwiftUI Settings-only app.
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
-        // Must become key so To-Do TextFields accept typing.
         becomesKeyOnlyIfNeeded = false
         contentMinSize = NSSize(width: 180, height: 150)
         minSize = NSSize(width: 180, height: 150)
@@ -38,7 +36,6 @@ final class FloatingPanel: NSPanel {
     convenience init(rootView: some View, size: NSSize) {
         let hosting = NSHostingView(rootView: rootView)
         hosting.frame = NSRect(origin: .zero, size: size)
-        // Critical: hosting must resize with the panel when dragging edges
         hosting.autoresizingMask = [.width, .height]
         self.init(contentView: hosting, size: size)
     }
@@ -48,7 +45,7 @@ final class FloatingPanel: NSPanel {
     }
 
     func setAlwaysOnTop(_ enabled: Bool) {
-        level = enabled ? .statusBar : .floating
+        level = enabled ? .floating : .normal
     }
 
     override var canBecomeKey: Bool { true }

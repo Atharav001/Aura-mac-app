@@ -34,6 +34,7 @@ struct GlassmorphicModifier: ViewModifier {
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .stroke(LiquidGlass.hairline, lineWidth: 0.8)
+                        .allowsHitTesting(false)
                 )
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         } else {

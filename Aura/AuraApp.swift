@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Menu-bar / notch app: stay alive without a dock icon unless the user opts in.
+        // Always re-assert this — stuck .regular breaks status-item / popover clicks.
         let dockVisible = DataStore.shared.bool(for: .dockVisible, default: false)
         NSApp.setActivationPolicy(dockVisible ? .regular : .accessory)
 

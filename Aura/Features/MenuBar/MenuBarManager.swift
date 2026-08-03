@@ -8,14 +8,15 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
     private let popover: NSPopover
     private let viewModel = MenuBarViewModel()
     private var eventMonitor: Any?
+    private var pendingAction: (() -> Void)?
 
     private override init() {
-        // Fixed width so the island logo stays an easy click target
         statusItem = NSStatusBar.system.statusItem(withLength: 28)
         popover = NSPopover()
-        popover.behavior = .transient
-        popover.animates = true
-        popover.contentSize = NSSize(width: 320, height: 520)
+        // Fully manual dismiss — prevents SwiftUI button actions from being cancelled.
+        popover.behavior = .applicationDefined
+        popover.animates = false
+        popover.contentSize = NSSize(width: 320, height: 460)
 
         super.init()
 
@@ -41,9 +42,11 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
     }
 
     private func configurePopover() {
-        let hostingController = NSHostingController(rootView: MenuBarView(viewModel: viewModel))
-        hostingController.view.frame = NSRect(x: 0, y: 0, width: 320, height: 520)
+        let root = MenuBarView(viewModel: viewModel)
+        let hostingController = NSHostingController(rootView: root)
+        hostingController.view.frame = NSRect(x: 0, y: 0, width: 320, height: 460)
         popover.contentViewController = hostingController
+        popover.contentSize = NSSize(width: 320, height: 460)
         popover.delegate = self
     }
 
@@ -52,21 +55,43 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
         if popover.isShown {
             closePopover()
         } else {
-            // Ensure content is attached (defensive — never lose the Command Center)
             if popover.contentViewController == nil {
                 configurePopover()
             }
             NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            positionWithinScreen(button)
+            // Make sure the popover window accepts clicks.
+            popover.contentViewController?.view.window?.makeKey()
             startEventMonitor()
+        }
+    }
+
+    /// Close the menu first, then run the action so window-spawning isn't cancelled.
+    func runAfterClosingPopover(_ action: @escaping () -> Void) {
+        pendingAction = action
+        closePopover()
+        // If popover wasn't open, run immediately.
+        if !popover.isShown {
+            flushPendingAction()
+        }
+    }
+
+    private func flushPendingAction() {
+        let action = pendingAction
+        pendingAction = nil
+        guard let action else { return }
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            action()
         }
     }
 
     private func startEventMonitor() {
         stopEventMonitor()
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            self?.closePopover()
+            DispatchQueue.main.async {
+                self?.closePopover()
+            }
         }
     }
 
@@ -77,24 +102,11 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
         }
     }
 
-    private func positionWithinScreen(_ sender: NSView) {
-        guard let popoverWindow = popover.contentViewController?.view.window,
-              let screenFrame = NSScreen.main?.visibleFrame else { return }
-
-        var frame = popoverWindow.frame
-        let maxX = screenFrame.maxX - frame.width - 8
-        if frame.maxX > screenFrame.maxX {
-            frame.origin.x = maxX
-        }
-        if frame.minY < screenFrame.minY {
-            frame.origin.y = screenFrame.minY + 4
-        }
-        popoverWindow.setFrame(frame, display: true)
-    }
-
     func closePopover() {
         stopEventMonitor()
-        popover.performClose(nil)
+        if popover.isShown {
+            popover.performClose(nil)
+        }
     }
 
     func toggleIconVisibility(_ visible: Bool) {
@@ -112,6 +124,10 @@ extension MenuBarManager: NSPopoverDelegate {
 
     func popoverDidClose(_ notification: Notification) {
         stopEventMonitor()
+        // Run deferred “open window” actions after the menu is fully gone.
+        DispatchQueue.main.async { [weak self] in
+            self?.flushPendingAction()
+        }
     }
 
     func popoverShouldDetach(_ popover: NSPopover) -> Bool {

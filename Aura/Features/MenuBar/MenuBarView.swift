@@ -6,7 +6,6 @@ import WidgetKit
 struct MenuBarView: View {
     let viewModel: MenuBarViewModel
     @State private var hoveredButton: String?
-    @State private var appSettings = AppSettingsManager.shared
     @State private var quickTask = ""
     @State private var quickListID: UUID?
     @State private var justAdded = false
@@ -17,31 +16,28 @@ struct MenuBarView: View {
     var body: some View {
         VStack(spacing: 0) {
             headerSection
-            Divider().overlay(.primary.opacity(0.08)).padding(.horizontal, 16)
+            Divider().padding(.horizontal, 16)
 
             quickAddSection
-            Divider().overlay(.primary.opacity(0.08)).padding(.horizontal, 16)
+            Divider().padding(.horizontal, 16)
 
             commandCenterSection
-            Divider().overlay(.primary.opacity(0.08)).padding(.horizontal, 16)
+            Divider().padding(.horizontal, 16)
 
             settingsRow
-            Spacer(minLength: 8)
-
-            Divider().overlay(.primary.opacity(0.08)).padding(.horizontal, 16)
+            Spacer(minLength: 4)
+            Divider().padding(.horizontal, 16)
             footerSection
         }
-        .padding(.bottom, 4)
-        .glassmorphic(opacity: 0.28, material: .popover, blendingMode: .behindWindow, cornerRadius: 14)
-        .tint(appSettings.accentColor)
+        .padding(.bottom, 2)
+        .frame(width: 320, height: 460)
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.92))
+        .contentShape(Rectangle())
         .onAppear {
             SharedDataStore.shared.reloadFromDisk()
             if quickListID == nil {
                 quickListID = SharedDataStore.shared.visibleLists.first?.id
                     ?? SharedDataStore.shared.lists.first?.id
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                quickFocused = true
             }
         }
     }
@@ -49,7 +45,7 @@ struct MenuBarView: View {
     // MARK: - Quick Add
 
     private var quickAddSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 sectionLabel("NEW TASK")
                 Spacer()
@@ -57,110 +53,70 @@ struct MenuBarView: View {
                     Text("Added ✓")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Color(red: 0.20, green: 0.72, blue: 0.48))
-                        .transition(.opacity)
                 }
             }
 
             if lists.count > 1 {
-                HStack(spacing: 8) {
-                    Text("List")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Picker("", selection: Binding(
-                        get: { quickListID ?? lists.first?.id ?? UUID() },
-                        set: { quickListID = $0 }
-                    )) {
-                        ForEach(lists) { list in
-                            Text(list.name).tag(list.id)
-                        }
+                Picker("List", selection: Binding(
+                    get: { quickListID ?? lists.first?.id ?? UUID() },
+                    set: { quickListID = $0 }
+                )) {
+                    ForEach(lists) { list in
+                        Text(list.name).tag(list.id)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
             }
 
             HStack(spacing: 8) {
                 TextField("Type a task and press Enter…", text: $quickTask)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.roundedBorder)
                     .font(.system(size: 13, weight: .medium))
                     .focused($quickFocused)
                     .onSubmit(submitQuickTask)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.primary.opacity(0.06))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                            )
-                    )
 
                 Button(action: submitQuickTask) {
                     Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(
-                            quickTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                ? Color.primary.opacity(0.25)
-                                : Color(red: 0.32, green: 0.55, blue: 1.0)
-                        )
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.32, green: 0.55, blue: 1.0))
                 }
                 .buttonStyle(.plain)
-                .disabled(quickTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .help("Add task (Enter)")
             }
 
             Button {
-                openOverlayEditor()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "macwindow")
-                        .font(.system(size: 12, weight: .semibold))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Open To-Do overlay")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("Edit lists, rename, add & delete tasks")
-                            .font(.system(size: 10, weight: .regular))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                let listID = quickListID
+                MenuBarManager.shared.runAfterClosingPopover {
+                    AuraURLRouter.openTodoEditor(focusListID: listID)
                 }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.primary.opacity(0.05))
-                )
+            } label: {
+                Label("Open To-Do overlay", systemImage: "macwindow")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
+                    )
             }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .animation(.easeOut(duration: 0.2), value: justAdded)
+        .padding(.vertical, 10)
     }
 
     private func submitQuickTask() {
         let trimmed = quickTask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         SharedDataStore.shared.addItem(title: trimmed, toListID: quickListID)
-        // Force desktop widget refresh immediately
         WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.todoWidgetKind)
         WidgetCenter.shared.reloadAllTimelines()
         quickTask = ""
-        quickFocused = true
         justAdded = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             justAdded = false
         }
-    }
-
-    private func openOverlayEditor() {
-        MenuBarManager.shared.closePopover()
-        AuraURLRouter.openTodoEditor(focusListID: quickListID)
     }
 
     // MARK: - Header
@@ -169,16 +125,7 @@ struct MenuBarView: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.22, green: 0.45, blue: 0.95).opacity(0.85),
-                                Color(red: 0.35, green: 0.62, blue: 1.0).opacity(0.55)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                    .fill(Color(red: 0.32, green: 0.55, blue: 1.0).opacity(0.85))
                     .frame(width: 34, height: 34)
                 Image(nsImage: MenuBarIconFactory.makeIcon(size: 16))
                     .renderingMode(.template)
@@ -188,176 +135,117 @@ struct MenuBarView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Aura")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.primary)
                 Text("Command Center")
-                    .font(.system(size: 11, weight: .regular))
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
-
             Spacer()
         }
         .padding(.horizontal, 18)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
     }
 
-    // MARK: - Command Center
+    // MARK: - Actions
 
     private var commandCenterSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             sectionLabel("QUICK ACTIONS")
 
-            menuButton(
-                id: "pomodoro",
-                icon: "timer",
-                title: "Pomodoro Timer",
-                subtitle: "Overlay + desktop widget sync"
-            ) {
-                NotificationCenter.default.post(name: .startPomodoro, object: nil)
-                MenuBarManager.shared.closePopover()
+            actionRow(id: "pomodoro", icon: "timer", title: "Pomodoro Timer", subtitle: "Start focus overlay") {
+                MenuBarManager.shared.runAfterClosingPopover {
+                    NotificationCenter.default.post(name: .startPomodoro, object: nil)
+                }
             }
 
-            menuButton(
-                id: "deepwork",
-                icon: "brain.head.profile",
-                title: "Start Deep Work",
-                subtitle: "50-minute focus session"
-            ) {
-                NotificationCenter.default.post(name: .startDeepWork, object: nil)
-                MenuBarManager.shared.closePopover()
+            actionRow(id: "deepwork", icon: "brain.head.profile", title: "Start Deep Work", subtitle: "50-minute focus") {
+                MenuBarManager.shared.runAfterClosingPopover {
+                    NotificationCenter.default.post(name: .startDeepWork, object: nil)
+                }
             }
 
-            menuButton(
-                id: "stopwatch",
-                icon: "stopwatch",
-                title: "Spawn Stopwatch",
-                subtitle: "Floating timer widget"
-            ) {
-                PanelManager.shared.spawnPanel(size: NSSize(width: 280, height: 380)) {
-                    WidgetContainer {
-                        StopwatchWidget()
+            actionRow(id: "stopwatch", icon: "stopwatch", title: "Stopwatch", subtitle: "Floating timer") {
+                MenuBarManager.shared.runAfterClosingPopover {
+                    PanelManager.shared.spawnPanel(size: NSSize(width: 280, height: 380)) {
+                        WidgetContainer {
+                            StopwatchWidget()
+                        }
                     }
                 }
-                MenuBarManager.shared.closePopover()
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
     }
-
-    // MARK: - Settings
 
     private var settingsRow: some View {
-        Button {
-            MenuBarManager.shared.closePopover()
-            PanelManager.shared.openSettingsWindow()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary.opacity(0.85))
-                    .frame(width: 20)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Settings")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
-                    Text("Notch, media, modules & timers")
-                        .font(.system(size: 10, weight: .regular))
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .regular))
-                    .foregroundStyle(.tertiary)
+        actionRow(id: "settings", icon: "gearshape", title: "Settings", subtitle: "Notch, media, modules") {
+            MenuBarManager.shared.runAfterClosingPopover {
+                PanelManager.shared.openSettingsWindow()
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(hoveredButton == "settings" ? Color.primary.opacity(0.12) : Color.primary.opacity(0.05))
-            )
         }
-        .buttonStyle(.plain)
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .onHover { hoveredButton = $0 ? "settings" : nil }
+        .padding(.vertical, 6)
     }
-
-    // MARK: - Footer
 
     private var footerSection: some View {
-        HStack(spacing: 0) {
-            Button {
-                NSApplication.shared.terminate(nil)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "power")
-                        .font(.system(size: 10))
-                    Text("Quit Aura")
-                        .font(.system(size: 11, weight: .regular))
-                }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+        HStack {
+            Button("Quit Aura") {
+                NSApp.terminate(nil)
             }
-            .buttonStyle(PlainButtonStyle())
-
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .font(.system(size: 11))
             Spacer()
-
-            Text("v1.5.0")
-                .font(.system(size: 10, weight: .regular))
+            Text("v1.5.2")
+                .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
-                .padding(.trailing, 16)
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
-
-    // MARK: - Shared
 
     private func sectionLabel(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 10, weight: .semibold))
-            .tracking(1.2)
+            .tracking(1.1)
             .foregroundStyle(.tertiary)
-            .padding(.leading, 6)
-            .padding(.bottom, 2)
+            .padding(.leading, 4)
     }
 
-    private func menuButton(id: String, icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+    private func actionRow(
+        id: String,
+        icon: String,
+        title: String,
+        subtitle: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary.opacity(0.85))
                     .frame(width: 20)
-
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
                     Text(subtitle)
-                        .font(.system(size: 10, weight: .regular))
+                        .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
-
                 Spacer()
-
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .regular))
+                    .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.vertical, 10)
+            .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(hoveredButton == id ? Color.primary.opacity(0.12) : Color.primary.opacity(0.05))
+                    .fill(hoveredButton == id ? Color.primary.opacity(0.10) : Color.primary.opacity(0.05))
             )
-            .animation(AnimationCurves.widgetAppear, value: hoveredButton == id)
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(.plain)
         .onHover { hoveredButton = $0 ? id : nil }
     }
 }
