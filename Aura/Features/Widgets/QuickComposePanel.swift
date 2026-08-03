@@ -40,7 +40,7 @@ enum QuickComposePanel {
         window.isMovableByWindowBackground = true
         window.hidesOnDeactivate = false
         window.isReleasedWhenClosed = false
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .moveToActiveSpace]
+        window.applyAuraSpaceBehavior(mode: .allSpaces)
         window.minSize = NSSize(width: 360, height: 100)
         window.maxSize = NSSize(width: 700, height: 160)
 

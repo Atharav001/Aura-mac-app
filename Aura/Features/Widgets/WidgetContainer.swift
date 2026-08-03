@@ -202,11 +202,9 @@ struct WidgetContainer<Content: View>: View {
     }
 
     private func applyDesktopStick(to panel: FloatingPanel) {
-        if viewModel.stickToDesktop {
-            panel.collectionBehavior.insert([.canJoinAllSpaces, .stationary, .fullScreenAuxiliary])
-        } else {
-            panel.collectionBehavior.remove([.canJoinAllSpaces, .stationary])
-        }
+        panel.applyAuraSpaceBehavior(
+            mode: viewModel.stickToDesktop ? .allSpaces : .activeSpaceOnly
+        )
     }
 
     private func controlRow(icon: String, label: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {

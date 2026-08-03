@@ -121,7 +121,7 @@ final class PanelManager: @unchecked Sendable {
             return
         }
 
-        _ = spawnPanel(key: Self.pomodoroKey, size: NSSize(width: 300, height: 480)) {
+        _ = spawnPanel(key: Self.pomodoroKey, size: NSSize(width: 300, height: 520)) {
             WidgetContainer(designWidth: 260, designHeight: 400) {
                 PomodoroWidget(initialDuration: initialDuration, autoStart: autoStart)
             }
@@ -131,7 +131,7 @@ final class PanelManager: @unchecked Sendable {
     @MainActor
     func spawnStopwatchWidget() {
         NSApp.activate(ignoringOtherApps: true)
-        let panelID = spawnPanel(key: Self.stopwatchKey, size: NSSize(width: 280, height: 380)) {
+        let panelID = spawnPanel(key: Self.stopwatchKey, size: NSSize(width: 280, height: 420)) {
             WidgetContainer {
                 StopwatchWidget()
             }
@@ -164,7 +164,7 @@ final class PanelManager: @unchecked Sendable {
     func placeDesktopWidgets() {
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let todoSize = NSSize(width: 520, height: 520)
-        let pomoSize = NSSize(width: 300, height: 480)
+        let pomoSize = NSSize(width: 300, height: 520)
         let padding: CGFloat = 28
 
         let todoOrigin = CGPoint(

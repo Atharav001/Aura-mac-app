@@ -8,30 +8,9 @@ final class FocusManager: @unchecked Sendable {
     let viewModel = FocusViewModel()
     private var overlayPanel: NSPanel?
 
-    private init() {
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleStartPomodoro),
-            name: .startPomodoro,
-            object: nil
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleStartDeepWork),
-            name: .startDeepWork,
-            object: nil
-        )
-    }
+    private init() {}
 
     func setup() {}
-
-    @objc private func handleStartPomodoro() {
-        startFocus()
-    }
-
-    @objc private func handleStartDeepWork() {
-        startFocus()
-    }
 
     func startFocus() {
         guard !viewModel.isActive else { return }
@@ -60,7 +39,7 @@ final class FocusManager: @unchecked Sendable {
         )
         panel.isFloatingPanel = true
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
+        panel.applyAuraSpaceBehavior(mode: .allSpaces)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

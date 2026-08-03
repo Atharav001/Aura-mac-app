@@ -16,7 +16,7 @@ final class FloatingPanel: NSPanel {
         )
         isFloatingPanel = true
         level = .floating
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .moveToActiveSpace]
+        applyAuraSpaceBehavior(mode: .allSpaces)
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
@@ -26,8 +26,8 @@ final class FloatingPanel: NSPanel {
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = false
-        contentMinSize = NSSize(width: 180, height: 150)
-        minSize = NSSize(width: 180, height: 150)
+        contentMinSize = NSSize(width: 240, height: 280)
+        minSize = NSSize(width: 240, height: 280)
         maxSize = NSSize(width: 900, height: 1100)
         self.contentView = contentView
         contentView.autoresizingMask = [.width, .height]
