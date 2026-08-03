@@ -7,20 +7,22 @@ import WidgetKit
 enum WidgetRegistrar {
     /// Registers `AuraWidgets.appex` with PluginKit and reloads timelines.
     static func registerEmbeddedWidgets() {
-        guard let appex = Bundle.main.builtInPlugInsURL?
-            .appendingPathComponent("AuraWidgets.appex"),
-              FileManager.default.fileExists(atPath: appex.path)
-        else {
-            // Also try /Applications install path when running from /tmp
-            let alt = URL(fileURLWithPath: "/Applications/Aura.app/Contents/PlugIns/AuraWidgets.appex")
-            if FileManager.default.fileExists(atPath: alt.path) {
-                runPluginKit(appexPath: alt.path)
-            }
-            reloadTimelines()
-            return
+        let embeddedAppex = Bundle.main.builtInPlugInsURL?
+            .appendingPathComponent("AuraWidgets.appex")
+        let installedAppex = URL(fileURLWithPath: "/Applications/Aura.app/Contents/PlugIns/AuraWidgets.appex")
+
+        let appexPath: String?
+        if let embeddedAppex, FileManager.default.fileExists(atPath: embeddedAppex.path) {
+            appexPath = embeddedAppex.path
+        } else if FileManager.default.fileExists(atPath: installedAppex.path) {
+            appexPath = installedAppex.path
+        } else {
+            appexPath = nil
         }
 
-        runPluginKit(appexPath: appex.path)
+        if let appexPath {
+            runPluginKit(appexPath: appexPath)
+        }
 
         // Re-register the host app with Launch Services
         let appURL = Bundle.main.bundleURL
@@ -62,8 +64,7 @@ enum WidgetRegistrar {
            FileManager.default.fileExists(atPath: appex.path) {
             return true
         }
-        return FileManager.default.fileExists(
-            atPath: "/Applications/Aura.app/Contents/PlugIns/AuraWidgets.appex"
-        )
+        let installedAppex = URL(fileURLWithPath: "/Applications/Aura.app/Contents/PlugIns/AuraWidgets.appex")
+        return FileManager.default.fileExists(atPath: installedAppex.path)
     }
 }

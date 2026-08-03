@@ -86,8 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Keep Launch Services URL claim fresh so desktop-widget taps open Aura.
         DispatchQueue.global(qos: .utility).async {
-            let appURL = URL(fileURLWithPath: "/Applications/Aura.app")
-            LSRegisterURL(appURL as CFURL, true)
+            LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
         }
 
         NotificationCenter.default.addObserver(

@@ -24,7 +24,7 @@ final class TodoViewModel {
         reload()
         darwinObserver = DarwinNotify.observe(AuraConstants.darwinNotifyName) { [weak self] in
             Task { @MainActor in
-                self?.reload()
+                self?.reload(fromDisk: true)
             }
         }
         NotificationCenter.default.addObserver(
@@ -33,7 +33,7 @@ final class TodoViewModel {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.reload()
+                self?.reload(fromDisk: false)
             }
         }
     }
@@ -43,7 +43,10 @@ final class TodoViewModel {
         return pinned.isEmpty ? Array(lists.prefix(1)) : pinned
     }
 
-    func reload() {
+    func reload(fromDisk: Bool = false) {
+        if fromDisk {
+            SharedDataStore.shared.reloadFromDisk()
+        }
         lists = SharedDataStore.shared.lists
         if activeComposeListID == nil {
             activeComposeListID = visibleLists.first?.id ?? lists.first?.id

@@ -4,11 +4,16 @@ import SwiftUI
 final class MenuBarManager: NSObject, @unchecked Sendable {
     static let shared = MenuBarManager()
 
+    private static let popoverWidth: CGFloat = 320
+    private static let popoverMinHeight: CGFloat = 560
+    private static let popoverMaxHeight: CGFloat = 600
+
     private let statusItem: NSStatusItem
     private let popover: NSPopover
     private let viewModel = MenuBarViewModel()
     private var eventMonitor: Any?
     private var pendingAction: (() -> Void)?
+    private var hostingController: NSHostingController<MenuBarView>?
 
     private override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: 28)
@@ -16,7 +21,7 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
         // Fully manual dismiss — prevents SwiftUI button actions from being cancelled.
         popover.behavior = .applicationDefined
         popover.animates = false
-        popover.contentSize = NSSize(width: 320, height: 460)
+        popover.contentSize = NSSize(width: Self.popoverWidth, height: Self.popoverMinHeight)
 
         super.init()
 
@@ -44,10 +49,29 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
     private func configurePopover() {
         let root = MenuBarView(viewModel: viewModel)
         let hostingController = NSHostingController(rootView: root)
-        hostingController.view.frame = NSRect(x: 0, y: 0, width: 320, height: 460)
+        self.hostingController = hostingController
+        hostingController.view.frame = NSRect(
+            x: 0,
+            y: 0,
+            width: Self.popoverWidth,
+            height: Self.popoverMinHeight
+        )
         popover.contentViewController = hostingController
-        popover.contentSize = NSSize(width: 320, height: 460)
+        popover.contentSize = NSSize(width: Self.popoverWidth, height: Self.popoverMinHeight)
         popover.delegate = self
+    }
+
+    private func updatePopoverContentSize() {
+        guard let hostingController else { return }
+        hostingController.view.layoutSubtreeIfNeeded()
+        let fitting = hostingController.view.fittingSize
+        let height = min(
+            Self.popoverMaxHeight,
+            max(Self.popoverMinHeight, fitting.height > 0 ? fitting.height : Self.popoverMinHeight)
+        )
+        let size = NSSize(width: Self.popoverWidth, height: height)
+        hostingController.view.frame = NSRect(origin: .zero, size: size)
+        popover.contentSize = size
     }
 
     @objc private func togglePopover(_ sender: Any?) {
@@ -60,6 +84,10 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
             }
             NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            updatePopoverContentSize()
+            DispatchQueue.main.async { [weak self] in
+                self?.updatePopoverContentSize()
+            }
             // Make sure the popover window accepts clicks.
             popover.contentViewController?.view.window?.makeKey()
             startEventMonitor()
@@ -73,6 +101,11 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
         // If popover wasn't open, run immediately.
         if !popover.isShown {
             flushPendingAction()
+            return
+        }
+        // Fallback if popoverDidClose never fires (race / outside click).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            self?.flushPendingAction()
         }
     }
 
@@ -120,6 +153,7 @@ final class MenuBarManager: NSObject, @unchecked Sendable {
 extension MenuBarManager: NSPopoverDelegate {
     func popoverWillShow(_ notification: Notification) {
         viewModel.refreshAudioFiles()
+        updatePopoverContentSize()
     }
 
     func popoverDidClose(_ notification: Notification) {

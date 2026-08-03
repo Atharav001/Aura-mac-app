@@ -15,6 +15,7 @@ final class PanelManager: @unchecked Sendable {
 
     static let pomodoroKey = "pomodoro"
     static let todoKey = "todo"
+    static let stopwatchKey = "stopwatch"
 
     private init() {}
 
@@ -109,10 +110,52 @@ final class PanelManager: @unchecked Sendable {
 
     @MainActor
     func spawnPomodoroWidget(initialDuration: TimeInterval? = nil, autoStart: Bool = false) {
+        NSApp.activate(ignoringOtherApps: true)
+
+        if let existingID = lock.withLock({ keyedPanels[Self.pomodoroKey] }),
+           let existing = panel(for: existingID),
+           existing.isVisible {
+            existing.orderFrontRegardless()
+            existing.makeKeyAndOrderFront(nil)
+            applyPomodoro(duration: initialDuration, autoStart: autoStart)
+            return
+        }
+
         _ = spawnPanel(key: Self.pomodoroKey, size: NSSize(width: 300, height: 480)) {
             WidgetContainer(designWidth: 260, designHeight: 400) {
                 PomodoroWidget(initialDuration: initialDuration, autoStart: autoStart)
             }
+        }
+    }
+
+    @MainActor
+    func spawnStopwatchWidget() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panelID = spawnPanel(key: Self.stopwatchKey, size: NSSize(width: 280, height: 380)) {
+            WidgetContainer {
+                StopwatchWidget()
+            }
+        }
+        if let panel = panel(for: panelID) {
+            panel.orderFrontRegardless()
+            panel.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    @MainActor
+    func applyPomodoro(duration: TimeInterval?, autoStart: Bool) {
+        let controller = PomodoroController.shared
+        if autoStart {
+            controller.reset()
+            if let duration {
+                controller.start(duration: duration)
+            } else {
+                controller.start()
+            }
+        } else if let duration {
+            controller.reset()
+            controller.totalTime = duration
+            controller.timeRemaining = duration
         }
     }
 

@@ -14,31 +14,34 @@ struct MenuBarView: View {
     private var lists: [TodoList] { SharedDataStore.shared.lists }
 
     var body: some View {
-        VStack(spacing: 0) {
-            headerSection
-            Divider().padding(.horizontal, 16)
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 0) {
+                headerSection
+                Divider().padding(.horizontal, 16)
 
-            quickAddSection
-            Divider().padding(.horizontal, 16)
+                quickAddSection
+                Divider().padding(.horizontal, 16)
 
-            commandCenterSection
-            Divider().padding(.horizontal, 16)
+                commandCenterSection
+                Divider().padding(.horizontal, 16)
 
-            settingsRow
-            Spacer(minLength: 4)
-            Divider().padding(.horizontal, 16)
-            footerSection
+                settingsRow
+                Divider().padding(.horizontal, 16)
+                footerSection
+            }
+            .padding(.bottom, 2)
         }
-        .padding(.bottom, 2)
-        .frame(width: 320, height: 460)
+        .frame(width: 320)
+        .frame(maxHeight: 600)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.92))
         .contentShape(Rectangle())
         .onAppear {
             SharedDataStore.shared.reloadFromDisk()
-            if quickListID == nil {
-                quickListID = SharedDataStore.shared.visibleLists.first?.id
-                    ?? SharedDataStore.shared.lists.first?.id
-            }
+            clampQuickListSelection()
+        }
+        .onChange(of: lists.map(\.id)) { _, _ in
+            clampQuickListSelection()
         }
     }
 
@@ -58,7 +61,7 @@ struct MenuBarView: View {
 
             if lists.count > 1 {
                 Picker("List", selection: Binding(
-                    get: { quickListID ?? lists.first?.id ?? UUID() },
+                    get: { resolvedQuickListID },
                     set: { quickListID = $0 }
                 )) {
                     ForEach(lists) { list in
@@ -106,10 +109,32 @@ struct MenuBarView: View {
         .padding(.vertical, 10)
     }
 
+    private var resolvedQuickListID: UUID {
+        if let quickListID, lists.contains(where: { $0.id == quickListID }) {
+            return quickListID
+        }
+        return SharedDataStore.shared.visibleLists.first?.id
+            ?? lists.first?.id
+            ?? UUID()
+    }
+
+    private func clampQuickListSelection() {
+        if let quickListID, lists.contains(where: { $0.id == quickListID }) {
+            return
+        }
+        quickListID = SharedDataStore.shared.visibleLists.first?.id
+            ?? lists.first?.id
+    }
+
     private func submitQuickTask() {
         let trimmed = quickTask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        SharedDataStore.shared.addItem(title: trimmed, toListID: quickListID)
+        let targetListID = resolvedQuickListID
+        guard lists.contains(where: { $0.id == targetListID }) else { return }
+
+        let added = SharedDataStore.shared.addItem(title: trimmed, toListID: targetListID)
+        guard added else { return }
+
         WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.todoWidgetKind)
         WidgetCenter.shared.reloadAllTimelines()
         quickTask = ""
@@ -166,11 +191,7 @@ struct MenuBarView: View {
 
             actionRow(id: "stopwatch", icon: "stopwatch", title: "Stopwatch", subtitle: "Floating timer") {
                 MenuBarManager.shared.runAfterClosingPopover {
-                    PanelManager.shared.spawnPanel(size: NSSize(width: 280, height: 380)) {
-                        WidgetContainer {
-                            StopwatchWidget()
-                        }
-                    }
+                    PanelManager.shared.spawnStopwatchWidget()
                 }
             }
         }

@@ -116,12 +116,24 @@ public final class SharedDataStore: @unchecked Sendable {
         lock.unlock()
         guard let data else { return }
 
+        if appGroupURL() == nil {
+            #if DEBUG
+            print("[SharedDataStore] App Group container unavailable — WidgetKit may not see updates.")
+            #endif
+        }
+
         for url in writeURLs() {
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try? data.write(to: url, options: .atomic)
+            do {
+                try FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                try data.write(to: url, options: .atomic)
+            } catch {
+                #if DEBUG
+                print("[SharedDataStore] Failed to write \(url.path): \(error.localizedDescription)")
+                #endif
+            }
         }
 
         if let defaults = UserDefaults(suiteName: AuraConstants.appGroupID) {
@@ -262,17 +274,25 @@ public final class SharedDataStore: @unchecked Sendable {
 // MARK: - Todo mutations used by App Intents + UI
 
 public extension SharedDataStore {
-    func addItem(title: String, toListID listID: UUID?) {
+    @discardableResult
+    func addItem(title: String, toListID listID: UUID?) -> Bool {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
+
+        var didAdd = false
         updateLists { lists in
             guard !lists.isEmpty else { return }
             let targetID = listID ?? lists.first(where: \.isPinnedVisible)?.id ?? lists[0].id
             guard let index = lists.firstIndex(where: { $0.id == targetID }) else { return }
+            if !lists[index].isPinnedVisible {
+                lists[index].isPinnedVisible = true
+            }
             var item = TodoItem(title: trimmed, listID: targetID)
             item.listID = targetID
             lists[index].items.insert(item, at: 0)
+            didAdd = true
         }
+        return didAdd
     }
 
     func toggleItem(id: UUID) {

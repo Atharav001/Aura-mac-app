@@ -1,30 +1,58 @@
 import Foundation
 
 public enum DarwinNotify {
+    /// Observes a Darwin notification and invokes `handler` on the given queue.
+    /// Returns a token that must be retained for the lifetime of the subscription.
     public static func observe(_ name: CFString, queue: OperationQueue = .main, handler: @escaping () -> Void) -> NSObjectProtocol {
+        let token = ObserverToken(name: name, handler: handler, queue: queue)
+        return token
+    }
+}
+
+private final class ObserverToken: NSObject {
+    private let observerKey: NSString
+    private var ncToken: NSObjectProtocol?
+
+    init(name: CFString, handler: @escaping () -> Void, queue: OperationQueue) {
+        observerKey = UUID().uuidString as NSString
+        super.init()
+
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        let observer = UUID().uuidString as NSString
 
         CFNotificationCenterAddObserver(
             center,
-            Unmanaged.passUnretained(observer).toOpaque(),
+            Unmanaged.passUnretained(self).toOpaque(),
             { _, observer, _, _, _ in
                 guard let observer else { return }
-                let key = Unmanaged<NSString>.fromOpaque(observer).takeUnretainedValue() as String
-                NotificationCenter.default.post(name: Notification.Name(key), object: nil)
+                let token = Unmanaged<ObserverToken>.fromOpaque(observer).takeUnretainedValue()
+                NotificationCenter.default.post(
+                    name: Notification.Name(token.observerKey as String),
+                    object: nil
+                )
             },
             name,
             nil,
             .deliverImmediately
         )
 
-        let token = NotificationCenter.default.addObserver(
-            forName: Notification.Name(observer as String),
+        ncToken = NotificationCenter.default.addObserver(
+            forName: Notification.Name(observerKey as String),
             object: nil,
             queue: queue
         ) { _ in
             handler()
         }
-        return token
+    }
+
+    deinit {
+        if let ncToken {
+            NotificationCenter.default.removeObserver(ncToken)
+        }
+        CFNotificationCenterRemoveObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            nil,
+            nil
+        )
     }
 }
