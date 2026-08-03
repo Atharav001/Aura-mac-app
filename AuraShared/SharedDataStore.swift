@@ -327,6 +327,17 @@ public extension SharedDataStore {
         }
     }
 
+    func toggleStarItem(id: UUID) {
+        updateLists { lists in
+            for listIndex in lists.indices {
+                if let itemIndex = lists[listIndex].items.firstIndex(where: { $0.id == id }) {
+                    lists[listIndex].items[itemIndex].isStarred.toggle()
+                    return
+                }
+            }
+        }
+    }
+
     func addList(name: String) -> UUID {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalName = trimmed.isEmpty ? "List" : trimmed

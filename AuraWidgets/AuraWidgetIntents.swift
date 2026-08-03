@@ -127,6 +127,26 @@ struct DeleteTodoIntent: AppIntent {
     }
 }
 
+struct StarTodoIntent: AppIntent {
+    static var title: LocalizedStringResource = "Star Aura Task"
+    static var openAppWhenRun = false
+    static var isDiscoverable = true
+
+    @Parameter(title: "Task ID")
+    var taskID: String
+
+    init() { taskID = "" }
+    init(taskID: UUID) { self.taskID = taskID.uuidString }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard let id = UUID(uuidString: taskID) else { return .result() }
+        SharedDataStore.shared.toggleStarItem(id: id)
+        reloadWidgets()
+        return .result()
+    }
+}
+
 struct ClearCompletedTodoIntent: AppIntent {
     static var title: LocalizedStringResource = "Clear Completed Aura Tasks"
     static var openAppWhenRun = false

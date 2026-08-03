@@ -25,7 +25,9 @@ struct TodoDesktopProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodoDesktopEntry>) -> Void) {
-        completion(Timeline(entries: [makeEntry()], policy: .after(Date().addingTimeInterval(10))))
+        // Short refresh window so desktop widgets catch menu/overlay edits quickly
+        // even if a reloadTimelines call is coalesced by WidgetKit.
+        completion(Timeline(entries: [makeEntry()], policy: .after(Date().addingTimeInterval(3))))
     }
 
     private func makeEntry() -> TodoDesktopEntry {
@@ -129,7 +131,7 @@ struct TodoDesktopWidgetView: View {
     }
 
     private func listColumn(_ list: TodoList) -> some View {
-        let items = Array(list.items.prefix(maxItems))
+        let items = Array(list.sortedItems(showCompleted: true).prefix(maxItems))
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -177,8 +179,16 @@ struct TodoDesktopWidgetView: View {
             }
             .buttonStyle(.plain)
 
+            Button(intent: StarTodoIntent(taskID: item.id)) {
+                Image(systemName: item.isStarred ? "star.fill" : "star")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(item.isStarred ? Color(red: 1.0, green: 0.78, blue: 0.2) : tertiaryText.opacity(0.45))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
             Text(item.title)
-                .font(.system(size: 11, weight: .regular))
+                .font(.system(size: 11, weight: item.isStarred ? .semibold : .regular))
                 .foregroundStyle(item.isCompleted ? tertiaryText : primaryText)
                 .strikethrough(item.isCompleted, color: tertiaryText)
                 .lineLimit(2)

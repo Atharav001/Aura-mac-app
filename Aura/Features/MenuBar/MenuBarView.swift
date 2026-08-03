@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import AuraShared
-import WidgetKit
 
 struct MenuBarView: View {
     let viewModel: MenuBarViewModel
@@ -9,9 +8,13 @@ struct MenuBarView: View {
     @State private var quickTask = ""
     @State private var quickListID: UUID?
     @State private var justAdded = false
+    @State private var storeSyncTick = 0
     @FocusState private var quickFocused: Bool
 
-    private var lists: [TodoList] { SharedDataStore.shared.lists }
+    private var lists: [TodoList] {
+        _ = storeSyncTick
+        return SharedDataStore.shared.lists
+    }
 
     var body: some View {
         // No forced min-height / ScrollView shell — size exactly to content so
@@ -38,6 +41,12 @@ struct MenuBarView: View {
         .onAppear {
             SharedDataStore.shared.reloadFromDisk()
             clampQuickListSelection()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AuraConstants.NotificationName.todoDataDidChange)) { _ in
+            storeSyncTick += 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AuraConstants.NotificationName.sharedStoreDidChange)) { _ in
+            storeSyncTick += 1
         }
         .onChange(of: lists.map(\.id)) { _, _ in
             clampQuickListSelection()
@@ -85,24 +94,6 @@ struct MenuBarView: View {
                 }
                 .buttonStyle(.plain)
             }
-
-            Button {
-                let listID = quickListID
-                MenuBarManager.shared.runAfterClosingPopover {
-                    AuraURLRouter.openTodoEditor(focusListID: listID)
-                }
-            } label: {
-                Label("Open To-Do overlay", systemImage: "macwindow")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.primary.opacity(0.06))
-                    )
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -134,8 +125,7 @@ struct MenuBarView: View {
         let added = SharedDataStore.shared.addItem(title: trimmed, toListID: targetListID)
         guard added else { return }
 
-        WidgetCenter.shared.reloadTimelines(ofKind: AuraConstants.todoWidgetKind)
-        WidgetCenter.shared.reloadAllTimelines()
+        storeSyncTick += 1
         quickTask = ""
         justAdded = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
@@ -191,6 +181,12 @@ struct MenuBarView: View {
             actionRow(id: "stopwatch", icon: "stopwatch", title: "Stopwatch", subtitle: "Floating timer") {
                 MenuBarManager.shared.runAfterClosingPopover {
                     PanelManager.shared.spawnStopwatchWidget()
+                }
+            }
+
+            actionRow(id: "todo", icon: "checklist", title: "To-Do Lists", subtitle: "Floating task editor") {
+                MenuBarManager.shared.runAfterClosingPopover {
+                    PanelManager.shared.spawnTodoWidget()
                 }
             }
         }

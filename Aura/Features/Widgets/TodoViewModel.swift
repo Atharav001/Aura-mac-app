@@ -109,6 +109,11 @@ final class TodoViewModel {
         reload()
     }
 
+    func toggleStar(_ item: TodoItem) {
+        SharedDataStore.shared.toggleStarItem(id: item.id)
+        reload()
+    }
+
     func beginEdit(_ item: TodoItem) {
         editingItemID = item.id
         editingItemTitle = item.title

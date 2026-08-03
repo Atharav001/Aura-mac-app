@@ -227,7 +227,7 @@ struct TodoWidget: View {
     }
 
     private func listColumn(_ list: TodoList) -> some View {
-        let items = showCompleted ? list.items : list.items.filter { !$0.isCompleted }
+        let items = list.sortedItems(showCompleted: showCompleted)
 
         return VStack(alignment: .leading, spacing: 8) {
             // Column header — tap name to rename
@@ -460,6 +460,18 @@ struct TodoWidget: View {
             }
             .buttonStyle(.plain)
 
+            Button {
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
+                    viewModel.toggleStar(item)
+                }
+            } label: {
+                Image(systemName: item.isStarred ? "star.fill" : "star")
+                    .font(.system(size: compactRows ? 10 : 11, weight: .semibold))
+                    .foregroundStyle(item.isStarred ? Color(red: 1.0, green: 0.78, blue: 0.2) : LiquidGlass.tertiaryText.opacity(0.55))
+            }
+            .buttonStyle(.plain)
+            .help(item.isStarred ? "Unstar task" : "Star task")
+
             if viewModel.editingItemID == item.id {
                 TextField("Task", text: $viewModel.editingItemTitle)
                     .textFieldStyle(.plain)
@@ -496,6 +508,13 @@ struct TodoWidget: View {
             .buttonStyle(.plain)
             .help("Delete task")
             .onHover { hoveredDelete = $0 ? item.id : nil }
+        }
+        .contextMenu {
+            Button("Edit") { viewModel.beginEdit(item) }
+            Button(item.isStarred ? "Unstar" : "Star") { viewModel.toggleStar(item) }
+            Button(item.isCompleted ? "Mark incomplete" : "Mark complete") { viewModel.toggleItem(item) }
+            Divider()
+            Button("Delete", role: .destructive) { viewModel.deleteItem(item) }
         }
         .padding(.horizontal, 9)
         .padding(.vertical, compactRows ? 6 : 8)
