@@ -64,6 +64,9 @@ if xcodebuild -version >/dev/null 2>&1; then
   fi
   if [[ -f "AuraWidgets.xcodeproj/project.pbxproj" ]]; then
     echo "==> Building desktop widgets extension..."
+    # Force AuraShared to rebuild so widget picks up shared-store changes (SPM vs Xcode split).
+    rm -rf .build/WidgetDerivedData/Build/Products/Release/AuraShared.framework
+    rm -rf .build/WidgetDerivedData/Build/Intermediates.noindex/AuraShared.build
     xcodebuild -project AuraWidgets.xcodeproj \
       -scheme AuraWidgets \
       -configuration Release \
@@ -140,6 +143,8 @@ if [[ -d "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" ]]; then
   pluginkit -a "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" 2>/dev/null || true
   pluginkit -e use -i com.aura.macos.widgets 2>/dev/null || true
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${INSTALL}" 2>/dev/null || true
+  # Drop stale widget-only copy so older builds cannot keep showing empty lists.
+  rm -f "${HOME}/Library/Containers/com.aura.macos.widgets/Data/Library/Application Support/Aura/aura_shared.json" 2>/dev/null || true
   killall -9 WidgetKit_Agent chronod 2>/dev/null || true
 fi
 

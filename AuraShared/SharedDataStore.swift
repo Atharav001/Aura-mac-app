@@ -92,6 +92,12 @@ public final class SharedDataStore: @unchecked Sendable {
         }
     }
 
+    /// Reads the freshest payload from every shared location (for WidgetKit timelines).
+    public static func readFreshPayload() -> AuraSharedPayload {
+        shared.reloadFromDisk()
+        return AuraSharedPayload(lists: shared.lists, pomodoro: shared.pomodoro)
+    }
+
     // MARK: - Persistence
 
     private func persistAndNotify(todos: Bool, pomodoro: Bool) {
@@ -142,26 +148,83 @@ public final class SharedDataStore: @unchecked Sendable {
         }
     }
 
+    private var isWidgetExtension: Bool {
+        if Bundle.main.bundleURL.pathExtension == "appex" { return true }
+        // SharedDataStore lives in AuraShared.framework; Bundle.main is the framework, not the appex.
+        return Bundle.allBundles.contains { $0.bundleURL.pathExtension == "appex" }
+            || Bundle.main.bundleIdentifier?.contains(".widgets") == true
+    }
+
+    /// True only for the main Aura app sandbox — never the widget's isolated container.
+    private var isMainAppApplicationSupport: Bool {
+        let path = applicationSupportURL().path
+        return path.contains("/com.aura.macos/Data/") && !path.contains("com.aura.macos.widgets")
+    }
+
+    private func payloadFreshness(_ decoded: AuraSharedPayload) -> TimeInterval {
+        let itemCount = decoded.lists.reduce(0) { $0 + $1.items.count }
+        let latestItem = decoded.lists.flatMap(\.items).map(\.createdAt).max()?.timeIntervalSince1970 ?? 0
+        let pomodoro = decoded.pomodoro.updatedAt.timeIntervalSince1970
+        // Prefer payloads with more tasks; tie-break with newest edit time.
+        return TimeInterval(itemCount) * 1_000_000_000 + max(latestItem, pomodoro)
+    }
+
+    private func decodePayload(at url: URL) -> AuraSharedPayload? {
+        guard let data = try? Data(contentsOf: url),
+              let decoded = try? decoder.decode(AuraSharedPayload.self, from: data),
+              isValidPayload(decoded)
+        else { return nil }
+        return decoded
+    }
+
+    private func decodePayload(from defaults: UserDefaults) -> AuraSharedPayload? {
+        guard let data = defaults.data(forKey: "payload"),
+              let decoded = try? decoder.decode(AuraSharedPayload.self, from: data),
+              isValidPayload(decoded)
+        else { return nil }
+        return decoded
+    }
+
+    private func applyLoadedPayload(_ decoded: AuraSharedPayload) {
+        let before = decoded.schemaVersion
+        lock.withLock { payload = normalized(decoded) }
+        if payload.schemaVersion != before { save() }
+    }
+
     private func load() {
-        for url in readURLs() {
-            guard let data = try? Data(contentsOf: url),
-                  let decoded = try? decoder.decode(AuraSharedPayload.self, from: data),
-                  !decoded.lists.isEmpty || decoded.schemaVersion >= 2
-            else { continue }
-            let before = decoded.schemaVersion
-            lock.withLock { payload = normalized(decoded) }
-            if payload.schemaVersion != before { save() }
-            return
+        var best: AuraSharedPayload?
+        var bestScore: TimeInterval = -1
+
+        func consider(_ decoded: AuraSharedPayload) {
+            let score = payloadFreshness(decoded)
+            if score > bestScore {
+                bestScore = score
+                best = decoded
+            }
         }
 
-        if let defaults = UserDefaults(suiteName: AuraConstants.appGroupID),
-           let data = defaults.data(forKey: "payload"),
-           let decoded = try? decoder.decode(AuraSharedPayload.self, from: data) {
-            let before = decoded.schemaVersion
-            lock.withLock { payload = normalized(decoded) }
-            if payload.schemaVersion != before { save() }
-            return
+        // App Group JSON — try API path plus explicit group-container path (WidgetKit/ad-hoc).
+        for url in appGroupDataURLs() {
+            if let decoded = decodePayload(at: url) { consider(decoded) }
         }
+
+        // App Group UserDefaults mirror written on every save.
+        if let defaults = UserDefaults(suiteName: AuraConstants.appGroupID),
+           let decoded = decodePayload(from: defaults) {
+            consider(decoded)
+        }
+
+        // Main-app sandbox backup only — never the widget's stale local copy.
+        if isMainAppApplicationSupport,
+           let decoded = decodePayload(at: applicationSupportURL()) {
+            consider(decoded)
+        }
+
+        if let best { applyLoadedPayload(best) }
+    }
+
+    private func isValidPayload(_ decoded: AuraSharedPayload) -> Bool {
+        !decoded.lists.isEmpty || decoded.schemaVersion >= 2
     }
 
     private func normalized(_ decoded: AuraSharedPayload) -> AuraSharedPayload {
@@ -221,9 +284,31 @@ public final class SharedDataStore: @unchecked Sendable {
     }
 
     private func appGroupURL() -> URL? {
-        FileManager.default
+        appGroupDataURLs().first
+    }
+
+    /// All plausible on-disk locations for the shared JSON payload.
+    private func appGroupDataURLs() -> [URL] {
+        var urls: [URL] = []
+        if let api = FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: AuraConstants.appGroupID)?
-            .appendingPathComponent(AuraConstants.dataFileName)
+            .appendingPathComponent(AuraConstants.dataFileName) {
+            urls.append(api)
+        }
+
+        // Sandbox `$HOME` often points at an appex container; app-group storage lives under
+        // the real user Library regardless, and the entitlement grants access there.
+        let userRoot = URL(fileURLWithPath: "/Users/\(NSUserName())", isDirectory: true)
+        let groupFile = userRoot
+            .appendingPathComponent("Library/Group Containers/\(AuraConstants.appGroupID)/\(AuraConstants.dataFileName)")
+        if !urls.contains(groupFile) { urls.append(groupFile) }
+
+        let homeRoot = FileManager.default.homeDirectoryForCurrentUser
+        let homeGroupFile = homeRoot
+            .appendingPathComponent("Library/Group Containers/\(AuraConstants.appGroupID)/\(AuraConstants.dataFileName)")
+        if !urls.contains(homeGroupFile) { urls.append(homeGroupFile) }
+
+        return urls
     }
 
     private func applicationSupportURL() -> URL {
@@ -233,15 +318,10 @@ public final class SharedDataStore: @unchecked Sendable {
     }
 
     private func writeURLs() -> [URL] {
-        var urls = [applicationSupportURL()]
-        if let group = appGroupURL() { urls.insert(group, at: 0) }
-        return urls
-    }
-
-    private func readURLs() -> [URL] {
-        var urls: [URL] = []
-        if let group = appGroupURL() { urls.append(group) }
-        urls.append(applicationSupportURL())
+        var urls = appGroupDataURLs()
+        if isMainAppApplicationSupport {
+            urls.append(applicationSupportURL())
+        }
         return urls
     }
 

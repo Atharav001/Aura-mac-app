@@ -31,9 +31,9 @@ struct TodoDesktopProvider: TimelineProvider {
     }
 
     private func makeEntry() -> TodoDesktopEntry {
-        SharedDataStore.shared.reloadFromDisk()
-        var lists = SharedDataStore.shared.visibleLists
-        if lists.isEmpty { lists = SharedDataStore.shared.lists }
+        let payload = SharedDataStore.readFreshPayload()
+        var lists = payload.lists.filter(\.isPinnedVisible)
+        if lists.isEmpty { lists = payload.lists }
         return TodoDesktopEntry(date: Date(), lists: Array(lists.prefix(2)))
     }
 }
