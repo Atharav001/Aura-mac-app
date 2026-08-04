@@ -12,19 +12,21 @@ cd "$ROOT"
 # Ensure a named local signing identity exists (better for WidgetKit than ad-hoc).
 ./scripts/setup-local-signing.sh >/tmp/aura-signing-setup.log 2>&1 || true
 
-# Prefer Developer ID → Apple Development → Aura Local → ad-hoc.
+# Prefer Apple Development → Developer ID → Aura Local → ad-hoc.
+# Same identity must sign the app AND widget for App Group sharing to work.
 SIGN_IDENTITY="${SIGN_IDENTITY:-}"
 if [[ -z "$SIGN_IDENTITY" ]]; then
-  if security find-identity -v -p codesigning 2>/dev/null | grep -q "Developer ID Application"; then
-    SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
-  elif security find-identity -v -p codesigning 2>/dev/null | grep -q "Apple Development"; then
+  if security find-identity -v -p codesigning 2>/dev/null | grep -q "Apple Development"; then
     SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep "Apple Development" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+  elif security find-identity -v -p codesigning 2>/dev/null | grep -q "Developer ID Application"; then
+    SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
   elif security find-identity -v -p codesigning 2>/dev/null | grep -q "Aura Local"; then
     SIGN_IDENTITY="$(security find-identity -v -p codesigning | grep "Aura Local" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
   else
     SIGN_IDENTITY="-"
   fi
 fi
+echo "==> Selected signing identity: ${SIGN_IDENTITY}"
 
 swift build
 
@@ -137,6 +139,26 @@ if [[ -d "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" ]]; then
   sign_path "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" "AuraWidgets/AuraWidgets.entitlements"
 fi
 
+# Verify app + widget share the same signing team / identity class (required for App Groups).
+if [[ -d "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" ]]; then
+  echo "==> Verifying app/widget signing for App Group trust..."
+  APP_TEAM="$(codesign -dv "${INSTALL}" 2>&1 | awk -F= '/TeamIdentifier/{print $2}')"
+  WIDGET_TEAM="$(codesign -dv "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" 2>&1 | awk -F= '/TeamIdentifier/{print $2}')"
+  APP_SIG="$(codesign -dv "${INSTALL}" 2>&1 | awk -F= '/^Signature/{print $2}')"
+  WIDGET_SIG="$(codesign -dv "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" 2>&1 | awk -F= '/^Signature/{print $2}')"
+  echo "   app:    Signature=${APP_SIG} Team=${APP_TEAM:-none}"
+  echo "   widget: Signature=${WIDGET_SIG} Team=${WIDGET_TEAM:-none}"
+  if [[ "${APP_SIG}" != "${WIDGET_SIG}" ]]; then
+    echo "⚠️  App and widget Signature differ — App Group sync may fail."
+  fi
+  if codesign -d --entitlements :- "${INSTALL}" 2>/dev/null | grep -q "group.com.aura.macos" \
+    && codesign -d --entitlements :- "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" 2>/dev/null | grep -q "group.com.aura.macos"; then
+    echo "   ✓ Both have App Group group.com.aura.macos"
+  else
+    echo "⚠️  App Group entitlement missing on app or widget."
+  fi
+fi
+
 # Register extension with macOS
 if [[ -d "${INSTALL}/Contents/PlugIns/AuraWidgets.appex" ]]; then
   echo "==> Registering WidgetKit extension..."
@@ -158,9 +180,11 @@ echo "  • Aura To-Do (medium = 2 columns left/right)"
 echo "  • Aura Pomodoro"
 echo ""
 echo "Tip: In Aura → To-Do Lists, pin 2 lists (eye icon) so both columns appear."
+echo "After rebuild: remove + re-add the Aura To-Do widget so WidgetKit picks up this build."
 echo ""
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
-  echo "⚠️  Still ad-hoc signed. If Aura does not appear in Edit Widgets:"
+  echo "⚠️  Still ad-hoc signed (TeamIdentifier not set)."
+  echo "   App Group sharing with WidgetKit is unreliable without a Development Team."
   echo "   1) Xcode → Settings → Accounts → add your Apple ID"
-  echo "   2) ./run.sh again"
+  echo "   2) ./run.sh again  (will prefer “Apple Development” identity)"
 fi

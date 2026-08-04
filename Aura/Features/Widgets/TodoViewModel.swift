@@ -106,7 +106,8 @@ final class TodoViewModel {
     func deleteItem(_ item: TodoItem) {
         SharedDataStore.shared.deleteItem(id: item.id)
         if completedItemID == item.id { completedItemID = nil }
-        reload()
+        // Refresh from the in-memory store immediately (already mutated + saved).
+        reload(fromDisk: false)
     }
 
     func toggleStar(_ item: TodoItem) {

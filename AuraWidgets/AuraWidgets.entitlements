@@ -8,5 +8,15 @@
     <array>
         <string>group.com.aura.macos</string>
     </array>
+    <!-- Ad-hoc / no-team builds often fail App Group resolution for WidgetKit.
+         This exception lets the extension read the shared JSON + suite plist. -->
+    <key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
+    <array>
+        <string>Library/Group Containers/group.com.aura.macos/</string>
+    </array>
+    <key>com.apple.security.temporary-exception.shared-preference.read-write</key>
+    <array>
+        <string>group.com.aura.macos</string>
+    </array>
 </dict>
 </plist>

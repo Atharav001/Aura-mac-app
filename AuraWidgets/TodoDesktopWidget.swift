@@ -1,7 +1,15 @@
 import WidgetKit
 import SwiftUI
 import AppIntents
+import os.log
 import AuraShared
+
+private let todoWidgetLog = OSLog(subsystem: "com.aura.macos", category: "TodoWidget")
+
+private func auraWidgetSyncLog(_ message: String) {
+    os_log("%{public}@", log: todoWidgetLog, type: .default, "[AuraWidgetSync] \(message)")
+    print("[AuraWidgetSync] \(message)")
+}
 
 struct TodoDesktopEntry: TimelineEntry {
     let date: Date
@@ -27,13 +35,22 @@ struct TodoDesktopProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodoDesktopEntry>) -> Void) {
         // Short refresh window so desktop widgets catch menu/overlay edits quickly
         // even if a reloadTimelines call is coalesced by WidgetKit.
-        completion(Timeline(entries: [makeEntry()], policy: .after(Date().addingTimeInterval(3))))
+        // Keep this as a safety net only — primary updates come from reloadTimelines.
+        let entry = makeEntry()
+        completion(Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(5))))
     }
 
     private func makeEntry() -> TodoDesktopEntry {
         let payload = SharedDataStore.readFreshPayload()
+        let listSummary = payload.lists.map { "\($0.name):\($0.items.count)" }.joined(separator: ", ")
+        let itemTotal = payload.lists.reduce(0) { $0 + $1.items.count }
+        auraWidgetSyncLog("makeEntry readFreshPayload lists=[\(listSummary)] totalLists=\(payload.lists.count) totalItems=\(itemTotal)")
         var lists = payload.lists.filter(\.isPinnedVisible)
         if lists.isEmpty { lists = payload.lists }
+        // Prefer lists that actually have tasks when pins are empty copies.
+        if lists.allSatisfy({ $0.items.isEmpty }), payload.lists.contains(where: { !$0.items.isEmpty }) {
+            lists = Array(payload.lists.sorted { $0.sortOrder < $1.sortOrder }.prefix(2))
+        }
         return TodoDesktopEntry(date: Date(), lists: Array(lists.prefix(2)))
     }
 }

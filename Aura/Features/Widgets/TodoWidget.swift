@@ -502,8 +502,10 @@ struct TodoWidget: View {
                 viewModel.deleteItem(item)
             } label: {
                 Image(systemName: "trash")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.red.opacity(hoveredDelete == item.id ? 0.75 : 0.28))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.red.opacity(hoveredDelete == item.id ? 0.9 : 0.55))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Delete task")

@@ -84,6 +84,9 @@ final class PanelManager: @unchecked Sendable {
         }
 
         if let panel = panel(for: panelID) {
+            // Background-move steals clicks from small SwiftUI buttons (delete/star).
+            // Drag via the top chrome area instead.
+            panel.isMovableByWindowBackground = false
             panel.makeKeyAndOrderFront(nil)
         }
 

@@ -6,6 +6,7 @@ struct WidgetContainer<Content: View>: View {
     @State private var panelWindow: NSWindow?
     @State private var showControls = false
     @State private var showTimerAttention = false
+    @State private var chromeDragOrigin: CGPoint?
     @Environment(\.colorScheme) private var colorScheme
 
     let content: Content
@@ -144,6 +145,27 @@ struct WidgetContainer<Content: View>: View {
         .padding(.horizontal, 12)
         .padding(.top, 10)
         .padding(.bottom, 4)
+        .contentShape(Rectangle())
+        // Keep panel draggable after disabling isMovableByWindowBackground for button hits.
+        .gesture(
+            DragGesture(minimumDistance: 2)
+                .onChanged { value in
+                    guard let window = panelWindow else { return }
+                    if chromeDragOrigin == nil {
+                        chromeDragOrigin = window.frame.origin
+                    }
+                    guard let start = chromeDragOrigin else { return }
+                    window.setFrameOrigin(
+                        CGPoint(
+                            x: start.x + value.translation.width,
+                            y: start.y - value.translation.height
+                        )
+                    )
+                }
+                .onEnded { _ in
+                    chromeDragOrigin = nil
+                }
+        )
     }
 
     private var controls: some View {
