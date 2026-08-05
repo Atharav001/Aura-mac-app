@@ -34,7 +34,7 @@ struct TodoWidget: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 6) {
             header
             // Single-list mode keeps one top field; multi-column uses per-list fields only.
             if columnLists.count <= 1 {
@@ -46,10 +46,13 @@ struct TodoWidget: View {
             }
             columnsBoard
         }
-        .padding(14)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
         .animation(.spring(response: 0.35, dampingFraction: 0.86), value: showListManager)
         .animation(.spring(response: 0.4, dampingFraction: 0.88), value: columnLists.map(\.id))
         .onAppear {
+            // Keep at least two pinned columns when multiple lists exist.
+            ensurePinnedColumns()
             publishColumnCount()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 if columnLists.count <= 1 {
@@ -82,19 +85,31 @@ struct TodoWidget: View {
         )
     }
 
+    private func ensurePinnedColumns() {
+        let lists = SharedDataStore.shared.lists
+        guard lists.count >= 2 else { return }
+        let pinned = lists.filter(\.isPinnedVisible).count
+        guard pinned < 2 else { return }
+        for list in lists where !list.isPinnedVisible {
+            SharedDataStore.shared.setListVisible(id: list.id, visible: true)
+            if SharedDataStore.shared.visibleLists.count >= 2 { break }
+        }
+        viewModel.reload()
+    }
+
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text("Aura To-Do")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(LiquidGlass.primaryText)
                 Text(subtitle)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(LiquidGlass.secondaryText)
             }
-            Spacer()
+            Spacer(minLength: 0)
             glassIconButton(
                 systemName: showListManager ? "rectangle.split.3x1.fill" : "rectangle.split.3x1",
                 active: showListManager
@@ -196,21 +211,13 @@ struct TodoWidget: View {
                 .foregroundStyle(LiquidGlass.tertiaryText)
             Spacer()
         } else {
-            GeometryReader { geo in
-                let spacing: CGFloat = 10
-                let count = CGFloat(columnLists.count)
-                let colWidth = max(160, (geo.size.width - spacing * (count - 1)) / count)
-
-                HStack(alignment: .top, spacing: spacing) {
-                    ForEach(columnLists) { list in
-                        listColumn(list)
-                            .frame(width: colWidth)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                    }
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(columnLists) { list in
+                    listColumn(list)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .overlay(alignment: .top) {
                 if let completedID = viewModel.completedItemID {
                     ConfettiView()
@@ -229,9 +236,9 @@ struct TodoWidget: View {
     private func listColumn(_ list: TodoList) -> some View {
         let items = list.sortedItems(showCompleted: showCompleted)
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 5) {
             // Column header — tap name to rename
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 Capsule()
                     .fill(
                         LinearGradient(
@@ -240,7 +247,7 @@ struct TodoWidget: View {
                             endPoint: .bottom
                         )
                     )
-                    .frame(width: 3.5, height: 14)
+                    .frame(width: 3, height: 12)
 
                 if viewModel.editingListID == list.id {
                     TextField("List name", text: $viewModel.editingListName)
@@ -266,14 +273,13 @@ struct TodoWidget: View {
                 Text("\(list.incompleteCount)")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(list.accentColor.opacity(0.9))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                     .background(Capsule().fill(list.accentColor.opacity(colorScheme == .dark ? 0.18 : 0.14)))
             }
-            .padding(.horizontal, 4)
 
             // Real per-list text field
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 TextField(
                     "Add to \(list.name)…",
                     text: Binding(
@@ -297,24 +303,26 @@ struct TodoWidget: View {
                     Image(systemName: "plus")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(list.accentColor)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(list.accentColor.opacity(colorScheme == .dark ? 0.10 : 0.08))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .stroke(list.accentColor.opacity(0.35), lineWidth: 1)
                     )
             )
 
             if items.isEmpty {
-                VStack(spacing: 6) {
+                VStack(spacing: 4) {
                     Image(systemName: "checklist")
-                        .font(.system(size: 16, weight: .light))
+                        .font(.system(size: 14, weight: .light))
                         .foregroundStyle(LiquidGlass.tertiaryText)
                     Text("No tasks")
                         .font(.system(size: 10, weight: .medium))
@@ -323,24 +331,24 @@ struct TodoWidget: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: compactRows ? 4 : 6) {
+                    LazyVStack(spacing: compactRows ? 3 : 4) {
                         ForEach(items) { item in
                             todoRow(item, accent: list.accentColor)
                         }
                     }
-                    .padding(.bottom, 4)
+                    .padding(.bottom, 2)
                 }
             }
         }
-        .padding(10)
+        .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .frostCard(cornerRadius: 16)
+        .frostCard(cornerRadius: 12)
     }
 
     // MARK: - List manager
 
     private var listManager: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("COLUMNS")
                     .font(.system(size: 9, weight: .semibold))
@@ -352,68 +360,77 @@ struct TodoWidget: View {
                     .foregroundStyle(LiquidGlass.secondaryText)
             }
 
-            ForEach(viewModel.lists) { list in
-                let visibleCount = viewModel.visibleLists.count
-                let canShowMore = visibleCount < maxColumns || list.isPinnedVisible
+            ScrollView {
+                VStack(spacing: 3) {
+                    ForEach(viewModel.lists) { list in
+                        let visibleCount = viewModel.visibleLists.count
+                        let canShowMore = visibleCount < maxColumns || list.isPinnedVisible
 
-                HStack(spacing: 8) {
-                    Button {
-                        if list.isPinnedVisible || canShowMore {
-                            viewModel.toggleListVisibility(list)
-                        }
-                    } label: {
-                        Image(systemName: list.isPinnedVisible ? "eye.fill" : "eye.slash")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(
+                        HStack(spacing: 6) {
+                            Button {
+                                if list.isPinnedVisible || canShowMore {
+                                    viewModel.toggleListVisibility(list)
+                                }
+                            } label: {
+                                Image(systemName: list.isPinnedVisible ? "eye.fill" : "eye.slash")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(
+                                        list.isPinnedVisible
+                                            ? list.accentColor
+                                            : LiquidGlass.tertiaryText
+                                    )
+                                    .frame(width: 20, height: 20)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(
                                 list.isPinnedVisible
-                                    ? list.accentColor
-                                    : LiquidGlass.tertiaryText
+                                    ? "Hide column"
+                                    : (canShowMore ? "Show as column" : "Max \(maxColumns) columns — hide another first")
                             )
-                    }
-                    .buttonStyle(.plain)
-                    .help(
-                        list.isPinnedVisible
-                            ? "Hide column"
-                            : (canShowMore ? "Show as column" : "Max \(maxColumns) columns — hide another first")
-                    )
-                    .opacity(canShowMore || list.isPinnedVisible ? 1 : 0.4)
+                            .opacity(canShowMore || list.isPinnedVisible ? 1 : 0.4)
 
-                    Circle()
-                        .fill(list.accentColor)
-                        .frame(width: 8, height: 8)
+                            Circle()
+                                .fill(list.accentColor)
+                                .frame(width: 7, height: 7)
 
-                    Text(list.name)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(LiquidGlass.primaryText)
-                        .lineLimit(1)
+                            Text(list.name)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(LiquidGlass.primaryText)
+                                .lineLimit(1)
 
-                    Spacer()
+                            Spacer(minLength: 0)
 
-                    Text("\(list.incompleteCount)")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(LiquidGlass.tertiaryText)
+                            Text("\(list.incompleteCount)")
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(LiquidGlass.tertiaryText)
 
-                    if viewModel.lists.count > 1 {
-                        Button {
-                            viewModel.deleteList(list)
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(.red.opacity(0.5))
+                            if viewModel.lists.count > 1 {
+                                Button {
+                                    viewModel.deleteList(list)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 9, weight: .medium))
+                                        .foregroundStyle(.red.opacity(0.55))
+                                        .frame(width: 20, height: 20)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(list.isPinnedVisible ? LiquidGlass.fillSoft : Color.clear)
+                        )
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(list.isPinnedVisible ? LiquidGlass.fillSoft : Color.clear)
-                )
             }
+            .frame(maxHeight: 96)
 
             if viewModel.isCreatingList {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     TextField("List name", text: $viewModel.newListName)
                         .textFieldStyle(.plain)
                         .font(.system(size: 11))
@@ -425,7 +442,7 @@ struct TodoWidget: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color(red: 0.30, green: 0.55, blue: 1.0))
                 }
-                .padding(8)
+                .padding(6)
                 .background(capsuleFill)
                 .onAppear { listNameFocused = true }
             } else {
@@ -439,8 +456,8 @@ struct TodoWidget: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(12)
-        .frostCard(cornerRadius: 14)
+        .padding(8)
+        .frostCard(cornerRadius: 12)
     }
 
     // MARK: - Row
@@ -518,10 +535,10 @@ struct TodoWidget: View {
             Divider()
             Button("Delete", role: .destructive) { viewModel.deleteItem(item) }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, compactRows ? 6 : 8)
+        .padding(.horizontal, 7)
+        .padding(.vertical, compactRows ? 4 : 6)
         .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(
                     colorScheme == .dark
                         ? Color.white.opacity(item.isCompleted ? 0.03 : 0.06)

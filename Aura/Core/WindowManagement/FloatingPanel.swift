@@ -26,11 +26,18 @@ final class FloatingPanel: NSPanel {
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = false
-        contentMinSize = NSSize(width: 240, height: 280)
-        minSize = NSSize(width: 240, height: 280)
-        maxSize = NSSize(width: 900, height: 1100)
+        contentMinSize = NSSize(width: 280, height: 300)
+        minSize = NSSize(width: 280, height: 300)
+        maxSize = NSSize(width: 1100, height: 1200)
         self.contentView = contentView
         contentView.autoresizingMask = [.width, .height]
+        applyComfortableResizeEdges()
+    }
+
+    /// Hook for panel setup after spawn (resize grip lives in WidgetContainer).
+    func applyComfortableResizeEdges() {
+        // Borderless panels have thin edge hit-targets; the bottom-trailing
+        // WindowResizeHandle provides a reliable grabber instead.
     }
 
     convenience init(rootView: some View, size: NSSize) {

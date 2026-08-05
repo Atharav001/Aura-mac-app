@@ -6,7 +6,6 @@ struct WidgetContainer<Content: View>: View {
     @State private var panelWindow: NSWindow?
     @State private var showControls = false
     @State private var showTimerAttention = false
-    @State private var chromeDragOrigin: CGPoint?
     @Environment(\.colorScheme) private var colorScheme
 
     let content: Content
@@ -33,18 +32,18 @@ struct WidgetContainer<Content: View>: View {
                 Group {
                     if usesAdaptiveScale {
                         content
-                            .padding(.horizontal, 10)
-                            .padding(.bottom, 10)
+                            .padding(.horizontal, 6)
+                            .padding(.bottom, 6)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             .adaptiveWidgetScale(
-                                in: CGSize(width: geo.size.width, height: max(geo.size.height - 40, 1)),
+                                in: CGSize(width: geo.size.width, height: max(geo.size.height - 36, 1)),
                                 designWidth: designWidth,
                                 designHeight: designHeight
                             )
                     } else {
                         content
-                            .padding(.horizontal, 8)
-                            .padding(.bottom, 8)
+                            .padding(.horizontal, 4)
+                            .padding(.bottom, 4)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     }
                 }
@@ -52,11 +51,11 @@ struct WidgetContainer<Content: View>: View {
                 if showControls {
                     Divider()
                         .overlay(LiquidGlass.hairline)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 10)
 
                     controls
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -64,17 +63,34 @@ struct WidgetContainer<Content: View>: View {
         .overlay {
             TimerAttentionOverlay(isActive: $showTimerAttention)
         }
+        .overlay(alignment: .bottomTrailing) {
+            ZStack {
+                WindowResizeHandle()
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(LiquidGlass.tertiaryText.opacity(0.85))
+                    .allowsHitTesting(false)
+            }
+            .frame(width: 22, height: 22)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(LiquidGlass.fillStrong.opacity(0.9))
+            )
+            .padding(6)
+            .help("Drag to resize")
+        }
         .background(WindowAccessor { window in
             panelWindow = window
             window?.alphaValue = viewModel.opacity
             if let panel = window as? FloatingPanel {
                 panel.setAlwaysOnTop(true)
                 panel.level = viewModel.isPinned ? .statusBar : .floating
+                panel.applyComfortableResizeEdges()
                 applyDesktopStick(to: panel)
             }
         })
         .liquidGlassChrome(
-            cornerRadius: 22,
+            cornerRadius: 18,
             intensity: max(0.35, viewModel.blurIntensity)
         )
         .onReceive(NotificationCenter.default.publisher(for: TimerAlertService.timerAttentionNotification)) { _ in
@@ -142,30 +158,13 @@ struct WidgetContainer<Content: View>: View {
             .buttonStyle(.plain)
             .help("Opacity & blur")
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 4)
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        // Keep panel draggable after disabling isMovableByWindowBackground for button hits.
-        .gesture(
-            DragGesture(minimumDistance: 2)
-                .onChanged { value in
-                    guard let window = panelWindow else { return }
-                    if chromeDragOrigin == nil {
-                        chromeDragOrigin = window.frame.origin
-                    }
-                    guard let start = chromeDragOrigin else { return }
-                    window.setFrameOrigin(
-                        CGPoint(
-                            x: start.x + value.translation.width,
-                            y: start.y - value.translation.height
-                        )
-                    )
-                }
-                .onEnded { _ in
-                    chromeDragOrigin = nil
-                }
-        )
+        // Native AppKit drag — SwiftUI DragGesture + setFrameOrigin lags badly.
+        .background(WindowDragHandle())
     }
 
     private var controls: some View {

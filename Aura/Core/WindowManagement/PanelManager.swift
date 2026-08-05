@@ -72,10 +72,10 @@ final class PanelManager: @unchecked Sendable {
         NSApp.activate(ignoringOtherApps: true)
 
         let maxCols = min(3, max(2, Int(DataStore.shared.double(for: .todoMaxColumns, default: 3))))
-        let visible = max(1, min(maxCols, SharedDataStore.shared.visibleLists.count))
+        let visible = max(2, min(maxCols, max(2, SharedDataStore.shared.visibleLists.count)))
         let defaultSize = NSSize(
-            width: CGFloat(220 * visible + 48),
-            height: 520
+            width: CGFloat(210 * visible + 28),
+            height: 480
         )
         let panelID = spawnPanel(key: Self.todoKey, size: size ?? defaultSize) {
             WidgetContainer(usesAdaptiveScale: false, designWidth: 640, designHeight: 480) {
@@ -84,9 +84,10 @@ final class PanelManager: @unchecked Sendable {
         }
 
         if let panel = panel(for: panelID) {
-            // Background-move steals clicks from small SwiftUI buttons (delete/star).
-            // Drag via the top chrome area instead.
+            // Drag from top chrome via WindowDragHandle (native performDrag).
+            // Keep background-move off so task buttons stay clickable.
             panel.isMovableByWindowBackground = false
+            panel.applyComfortableResizeEdges()
             panel.makeKeyAndOrderFront(nil)
         }
 
@@ -102,7 +103,7 @@ final class PanelManager: @unchecked Sendable {
                   let count = note.userInfo?["count"] as? Int,
                   let panel = self.panel(for: panelID) else { return }
             let cols = min(3, max(1, count))
-            let target = NSSize(width: CGFloat(220 * cols + 48), height: max(panel.frame.height, 480))
+            let target = NSSize(width: CGFloat(210 * cols + 28), height: max(panel.frame.height, 420))
             var frame = panel.frame
             let deltaW = target.width - frame.width
             frame.size = target
