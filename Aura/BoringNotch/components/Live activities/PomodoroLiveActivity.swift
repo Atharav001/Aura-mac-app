@@ -2,7 +2,8 @@
 //  PomodoroLiveActivity.swift
 //  Aura
 //
-//  Closed-notch Pomodoro wings — same left / chin / right layout as battery plug animation.
+//  Closed-notch status meter only — timer left of the cutout, Focus/Break on the right.
+//  Not interactive; open the Dynamic Island for pause / edit / reset.
 //
 
 import AuraShared
@@ -11,6 +12,9 @@ import SwiftUI
 struct PomodoroLiveActivity: View {
     @EnvironmentObject var vm: BoringViewModel
     @State private var controller = PomodoroController.shared
+
+    /// Matches battery expand chin so wings sit cleanly beside the camera cutout.
+    static let expandedChinWidth: CGFloat = 560
 
     private var phaseLabel: String {
         switch controller.phase {
@@ -29,10 +33,8 @@ struct PomodoroLiveActivity: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: controller.phase == .focus ? "brain.head.profile" : "cup.and.saucer.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(phaseColor.opacity(0.9))
+            // Left wing — countdown only
+            HStack {
                 Text(controller.formattedTime)
                     .font(.system(.subheadline, design: .rounded).weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
@@ -40,12 +42,14 @@ struct PomodoroLiveActivity: View {
                     .animation(.linear(duration: 0.12), value: Int(controller.timeRemaining))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 10)
+            .padding(.leading, 14)
 
+            // Physical camera / notch cutout
             Rectangle()
                 .fill(.black)
                 .frame(width: vm.closedNotchSize.width + 10)
 
+            // Right wing — phase label only
             HStack {
                 Text(phaseLabel)
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
@@ -53,9 +57,11 @@ struct PomodoroLiveActivity: View {
                     .lineLimit(1)
             }
             .frame(width: 76, alignment: .trailing)
-            .padding(.trailing, 8)
+            .padding(.trailing, 10)
         }
-        .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
+        .frame(width: Self.expandedChinWidth, height: vm.effectiveClosedNotchHeight, alignment: .center)
+        // Status meter is informational; hover/open is handled by the notch container.
+        .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(phaseLabel) timer \(controller.formattedTime)")
     }

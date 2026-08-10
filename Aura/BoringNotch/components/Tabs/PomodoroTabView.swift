@@ -2,7 +2,8 @@
 //  PomodoroTabView.swift
 //  Aura
 //
-//  Focus / Pomodoro controls inside the open Dynamic Island.
+//  Interactive Focus / Pomodoro controls inside the *open* Dynamic Island.
+//  The closed notch only shows a read-only timer | Focus/Break status meter.
 //
 
 import AuraShared
@@ -42,6 +43,7 @@ struct PomodoroTabView: View {
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
+            // Keep closed-notch status wings in sync while the Focus tab is used.
             coordinator.pomodoroLiveActivityEnabled = true
         }
     }

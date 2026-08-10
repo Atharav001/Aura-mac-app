@@ -136,18 +136,20 @@ final class PanelManager: @unchecked Sendable {
         }
     }
 
-    /// Closes the floating Pomodoro panel and pins the timer into the Dynamic Island.
+    /// Closes the floating Pomodoro panel and pins a closed-notch status meter
+    /// (timer | Focus/Break). Does not open the island — open on hover to edit/pause.
     @MainActor
     func movePomodoroToNotch() {
         if let existingID = lock.withLock({ keyedPanels[Self.pomodoroKey] }) {
             closePanel(id: existingID)
         }
         let coordinator = BoringViewCoordinator.shared
-        coordinator.pomodoroLiveActivityEnabled = true
-        withAnimation(.smooth) {
+        withAnimation(.interactiveSpring(response: 0.38, dampingFraction: 0.8)) {
+            coordinator.pomodoroLiveActivityEnabled = true
             coordinator.currentView = .pomodoro
         }
-        BoringNotchHost.shared.open()
+        // Stay closed so the left/right wings are visible without hovering the island.
+        BoringNotchHost.shared.close()
     }
 
     /// Dismisses notch live activity and reopens the floating Pomodoro widget.

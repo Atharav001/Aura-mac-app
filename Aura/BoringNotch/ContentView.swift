@@ -65,7 +65,7 @@ struct ContentView: View {
             chinWidth = 640
         } else if shouldShowPomodoroLiveActivity {
             // Same expanded chin language as battery plug/charge banner.
-            chinWidth = 560
+            chinWidth = PomodoroLiveActivity.expandedChinWidth
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
@@ -297,6 +297,10 @@ struct ContentView: View {
                       } else if shouldShowPomodoroLiveActivity {
                           PomodoroLiveActivity()
                               .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                              .animation(
+                                  .interactiveSpring(response: 0.38, dampingFraction: 0.8),
+                                  value: coordinator.pomodoroLiveActivityEnabled
+                              )
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
                           InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering, gestureProgress: $gestureProgress)
                               .transition(.opacity)

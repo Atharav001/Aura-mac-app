@@ -143,7 +143,10 @@ final class BoringNotchHost {
         let height = max(viewModel.closedNotchSize.height, 28) + 10
 
         let music = MusicManager.shared
-        if (music.isPlaying || !music.isPlayerIdle),
+        if BoringViewCoordinator.shared.pomodoroLiveActivityEnabled,
+           !viewModel.hideOnClosed {
+            width = max(width, PomodoroLiveActivity.expandedChinWidth)
+        } else if (music.isPlaying || !music.isPlayerIdle),
            BoringViewCoordinator.shared.musicLiveActivityEnabled,
            !viewModel.hideOnClosed {
             width += (2 * max(0, viewModel.effectiveClosedNotchHeight - 12) + 20)
