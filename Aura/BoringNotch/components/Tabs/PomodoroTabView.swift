@@ -42,10 +42,6 @@ struct PomodoroTabView: View {
         .padding(.horizontal, 8)
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
-            // Keep closed-notch status wings in sync while the Focus tab is used.
-            coordinator.pomodoroLiveActivityEnabled = true
-        }
     }
 
     private var leftColumn: some View {
@@ -117,7 +113,6 @@ struct PomodoroTabView: View {
                 if controller.state == .idle || controller.state == .finished {
                     controlButton(icon: "play.fill") {
                         controller.start()
-                        coordinator.pomodoroLiveActivityEnabled = true
                     }
                 } else {
                     controlButton(icon: controller.state == .running ? "pause.fill" : "play.fill") {

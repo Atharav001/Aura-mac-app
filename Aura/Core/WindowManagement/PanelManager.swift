@@ -141,13 +141,11 @@ final class PanelManager: @unchecked Sendable {
     @MainActor
     func movePomodoroToNotch() {
         if let existingID = lock.withLock({ keyedPanels[Self.pomodoroKey] }) {
-            closePanel(id: existingID)
+            closePanel(id: existingID, clearPomodoroPin: false)
         }
         let coordinator = BoringViewCoordinator.shared
-        withAnimation(.interactiveSpring(response: 0.38, dampingFraction: 0.8)) {
-            coordinator.pomodoroLiveActivityEnabled = true
-            coordinator.currentView = .pomodoro
-        }
+        coordinator.pomodoroLiveActivityEnabled = true
+        coordinator.currentView = .pomodoro
         // Stay closed so the left/right wings are visible without hovering the island.
         BoringNotchHost.shared.refreshAllNotchGeometry()
         BoringNotchHost.shared.close()
@@ -162,6 +160,12 @@ final class PanelManager: @unchecked Sendable {
         }
         BoringNotchHost.shared.close()
         spawnPomodoroWidget()
+    }
+
+    /// Clears notch pin when the user closes the floating widget.
+    @MainActor
+    func clearPomodoroNotchPinIfNeeded() {
+        BoringViewCoordinator.shared.pomodoroLiveActivityEnabled = false
     }
 
     @MainActor
@@ -288,7 +292,10 @@ final class PanelManager: @unchecked Sendable {
         settingsWindow = window
     }
 
-    func closePanel(id: UUID) {
+    func closePanel(id: UUID, clearPomodoroPin: Bool = true) {
+        let wasPomodoro: Bool = lock.withLock {
+            keyedPanels[Self.pomodoroKey] == id
+        }
         let info: (panel: FloatingPanel?, observer: NSObjectProtocol?) = lock.withLock {
             keyedPanels = keyedPanels.filter { $0.value != id }
             return (panels.removeValue(forKey: id), observers.removeValue(forKey: id))
@@ -297,6 +304,9 @@ final class PanelManager: @unchecked Sendable {
             NotificationCenter.default.removeObserver(observer)
         }
         Task { @MainActor in
+            if wasPomodoro && clearPomodoroPin {
+                clearPomodoroNotchPinIfNeeded()
+            }
             // Only dismiss this widget — never terminate the menu-bar / notch app.
             if let panel = info.panel {
                 panel.orderOut(nil)

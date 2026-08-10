@@ -61,14 +61,8 @@ class BoringViewCoordinator: ObservableObject {
     @AppStorage("musicLiveActivityEnabled") var musicLiveActivityEnabled: Bool = true
     @AppStorage("currentMicStatus") var currentMicStatus: Bool = true
 
-    /// Closed-notch status wings (timer | Focus/Break). Persisted; @Published so SwiftUI refreshes.
-    @Published var pomodoroLiveActivityEnabled: Bool =
-        UserDefaults.standard.bool(forKey: "pomodoroLiveActivityEnabled")
-    {
-        didSet {
-            UserDefaults.standard.set(pomodoroLiveActivityEnabled, forKey: "pomodoroLiveActivityEnabled")
-        }
-    }
+    /// True only after the user taps ↑ on the Pomodoro widget (not persisted across launches).
+    @Published var pomodoroLiveActivityEnabled: Bool = false
 
     @AppStorage("alwaysShowTabs") var alwaysShowTabs: Bool = true {
         didSet {

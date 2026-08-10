@@ -54,6 +54,9 @@ final class BoringNotchHost {
 
         adjustWindowPosition(changeAlpha: true)
         refreshAllNotchGeometry()
+        // Never show closed-notch Pomodoro until user explicitly pins via ↑
+        BoringViewCoordinator.shared.pomodoroLiveActivityEnabled = false
+        UserDefaults.standard.removeObject(forKey: "pomodoroLiveActivityEnabled")
         startMousePassThroughMonitor()
 
         screenObserver = NotificationCenter.default.addObserver(
@@ -145,7 +148,10 @@ final class BoringNotchHost {
 
         let music = MusicManager.shared
         if BoringViewCoordinator.shared.pomodoroLiveActivityEnabled {
-            width = max(width, 640)
+            let wing = viewModel.notchGeometry.compactWingWidth(
+                barHeight: viewModel.effectiveClosedNotchHeight
+            )
+            width = max(width, viewModel.notchGeometry.cutoutWidth + (2 * wing))
         } else if (music.isPlaying || !music.isPlayerIdle),
            BoringViewCoordinator.shared.musicLiveActivityEnabled,
            !viewModel.hideOnClosed {

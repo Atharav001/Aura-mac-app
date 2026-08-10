@@ -59,6 +59,17 @@ struct NotchGeometry: Equatable, Sendable {
     /// Expanded row width — matches battery plug animation (640pt host window).
     var liveActivityWidth: CGFloat { max(windowSize.width, cutoutWidth + 200) }
 
+    /// Tight wings hugging the cutout — same scale as MusicLiveActivity, widened for text.
+    func compactLiveActivityWidth(barHeight: CGFloat) -> CGFloat {
+        let wing = compactWingWidth(barHeight: barHeight)
+        return cutoutWidth + (2 * wing)
+    }
+
+    func compactWingWidth(barHeight: CGFloat) -> CGFloat {
+        // Music uses barHeight − 12; Pomodoro needs ~5 chars (MM:SS).
+        max(54, min(68, barHeight * 1.65))
+    }
+
     /// Classify cutout dimensions into a known Mac profile.
     static func detectProfile(cutoutW: CGFloat, cutoutH: CGFloat) -> Profile {
         guard cutoutW > 40, cutoutH > 0 else { return .noNotch }

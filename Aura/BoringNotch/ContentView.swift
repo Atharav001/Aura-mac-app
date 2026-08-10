@@ -64,7 +64,9 @@ struct ContentView: View {
         {
             chinWidth = 640
         } else if shouldShowPomodoroLiveActivity {
-            chinWidth = max(vm.notchGeometry.liveActivityWidth, 640)
+            chinWidth = vm.notchGeometry.compactLiveActivityWidth(
+                barHeight: vm.effectiveClosedNotchHeight
+            )
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
