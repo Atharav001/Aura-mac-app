@@ -64,7 +64,7 @@ struct ContentView: View {
         {
             chinWidth = 640
         } else if shouldShowPomodoroLiveActivity {
-            chinWidth = windowSize.width
+            chinWidth = max(vm.notchGeometry.liveActivityWidth, 640)
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
@@ -80,11 +80,10 @@ struct ContentView: View {
         return chinWidth
     }
 
-    /// Pomodoro closed-notch wings take priority over music/face while pinned.
+    /// Pomodoro closed-notch wings — pinned mode bypasses hideOnClosed (user opted in).
     private var shouldShowPomodoroLiveActivity: Bool {
         coordinator.pomodoroLiveActivityEnabled
             && vm.notchState == .closed
-            && !vm.hideOnClosed
             && !(coordinator.expandingView.show && coordinator.expandingView.type == .battery
                 && Defaults[.showPowerStatusNotifications])
     }
@@ -215,18 +214,12 @@ struct ContentView: View {
             )
             .animation(.smooth, value: gestureProgress)
             .background(dragDetector)
-
-            // Wings sit above the composited notch layer — labels render on the menu bar.
-            if shouldShowPomodoroLiveActivity {
-                PomodoroMenubarWingsOverlay()
-                    .frame(maxWidth: windowSize.width, alignment: .center)
-                    .padding(.top, vm.effectiveClosedNotchHeight == 0 ? 10 : 0)
-                    .allowsHitTesting(false)
-                    .zIndex(20)
-            }
         }
         .preferredColorScheme(.dark)
         .environmentObject(vm)
+        .onChange(of: coordinator.pomodoroLiveActivityEnabled) { _, enabled in
+            if enabled { vm.refreshNotchGeometry() }
+        }
         .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in
             anyDropDebounceTask?.cancel()
 
@@ -298,8 +291,8 @@ struct ContentView: View {
                         }
                         .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
                       } else if shouldShowPomodoroLiveActivity {
-                          // Black cutout only — wings render in PomodoroMenubarWingsOverlay.
                           PomodoroLiveActivity()
+                              .transition(.opacity)
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
                           InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering, gestureProgress: $gestureProgress)
                               .transition(.opacity)

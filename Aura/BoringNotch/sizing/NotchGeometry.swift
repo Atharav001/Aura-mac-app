@@ -17,6 +17,26 @@ import SwiftUI
 
 /// Measured notch + menu-bar wing layout for the active display.
 struct NotchGeometry: Equatable, Sendable {
+    /// Detected hardware class (auto from NSScreen cutout size).
+    enum Profile: String, Sendable {
+        case macBookPro14
+        case macBookPro16
+        case macBookAirNotch
+        case notchedDisplay
+        case noNotch
+
+        var displayName: String {
+            switch self {
+            case .macBookPro14: return "MacBook Pro 14\""
+            case .macBookPro16: return "MacBook Pro 16\""
+            case .macBookAirNotch: return "MacBook Air"
+            case .notchedDisplay: return "Notched Mac"
+            case .noNotch: return "No notch"
+            }
+        }
+    }
+
+    let profile: Profile
     /// Camera housing width (screen.width − leftAux − rightAux).
     let cutoutWidth: CGFloat
     /// `safeAreaInsets.top` on notched Macs.
@@ -36,19 +56,19 @@ struct NotchGeometry: Equatable, Sendable {
     /// Label size scaled to menu-bar height.
     var labelFontSize: CGFloat { min(13, max(10.5, cutoutHeight * 0.38)) }
 
-    /// Wing gutter width inside the notch host window, flanking the cutout.
-    func wingWidth(hostWindowWidth: CGFloat) -> CGFloat {
-        let side = (hostWindowWidth - cutoutWidth) / 2
-        return max(64, side - wingGap)
-    }
+    /// Expanded row width — matches battery plug animation (640pt host window).
+    var liveActivityWidth: CGFloat { max(windowSize.width, cutoutWidth + 200) }
 
-    var expandedHostWidth: CGFloat {
-        windowSize.width
-    }
-
-    /// Total row width inside the centered host window.
-    func rowWidth(hostWindowWidth: CGFloat) -> CGFloat {
-        cutoutWidth + (2 * wingWidth(hostWindowWidth: hostWindowWidth))
+    /// Classify cutout dimensions into a known Mac profile.
+    static func detectProfile(cutoutW: CGFloat, cutoutH: CGFloat) -> Profile {
+        guard cutoutW > 40, cutoutH > 0 else { return .noNotch }
+        // 16" MBP ≈ 220 × 38 pt
+        if cutoutW >= 205 || cutoutH >= 36 { return .macBookPro16 }
+        // 14" MBP ≈ 185 × 32–33 pt
+        if cutoutW >= 178 && cutoutW <= 200 && cutoutH >= 30 { return .macBookPro14 }
+        // MacBook Air notch ≈ 180 × 32 pt
+        if cutoutW >= 170 && cutoutH <= 33 { return .macBookAirNotch }
+        return .notchedDisplay
     }
 
     // MARK: - Measurement
@@ -78,6 +98,7 @@ struct NotchGeometry: Equatable, Sendable {
             guard cutoutW > 40, cutoutH > 0 else { return .fallbackNotch(menuBarHeight: menuBarHeight) }
 
             return NotchGeometry(
+                profile: detectProfile(cutoutW: cutoutW, cutoutH: cutoutH),
                 cutoutWidth: cutoutW,
                 cutoutHeight: cutoutH,
                 leftAuxiliaryWidth: leftArea.width,
@@ -98,6 +119,7 @@ struct NotchGeometry: Equatable, Sendable {
 
     static func fallbackNotch(menuBarHeight: CGFloat) -> NotchGeometry {
         NotchGeometry(
+            profile: .macBookPro14,
             cutoutWidth: 185,
             cutoutHeight: 32,
             leftAuxiliaryWidth: 100,
@@ -114,6 +136,7 @@ struct NotchGeometry: Equatable, Sendable {
 
     static func fallbackNonNotch(menuBarHeight: CGFloat, screenWidth: CGFloat = 1440) -> NotchGeometry {
         NotchGeometry(
+            profile: .noNotch,
             cutoutWidth: 180,
             cutoutHeight: max(28, menuBarHeight),
             leftAuxiliaryWidth: 90,

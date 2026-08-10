@@ -26,7 +26,7 @@ class BoringViewModel: NSObject, ObservableObject {
     @Published var anyDropZoneTargeting: Bool = false
     var cancellables: Set<AnyCancellable> = []
     
-    @Published var hideOnClosed: Bool = true
+    @Published var hideOnClosed: Bool = false
 
     @Published var edgeAutoOpenActive: Bool = false
     @Published var isHoveringCalendar: Bool = false
@@ -120,6 +120,9 @@ class BoringViewModel: NSObject, ObservableObject {
         if notchState == .closed {
             notchSize = closedNotchSize
         }
+        NSLog("📐 Notch geometry [\(geometry.profile.displayName)]: cutout %.0f×%.0f auxL=%.0f auxR=%.0f",
+              geometry.cutoutWidth, geometry.cutoutHeight,
+              geometry.leftAuxiliaryWidth, geometry.rightAuxiliaryWidth)
     }
 
     var chinHeight: CGFloat {

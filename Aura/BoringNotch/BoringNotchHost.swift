@@ -53,6 +53,7 @@ final class BoringNotchHost {
         _ = CalendarManager.shared
 
         adjustWindowPosition(changeAlpha: true)
+        refreshAllNotchGeometry()
         startMousePassThroughMonitor()
 
         screenObserver = NotificationCenter.default.addObserver(
@@ -143,9 +144,8 @@ final class BoringNotchHost {
         let height = max(viewModel.closedNotchSize.height, 28) + 10
 
         let music = MusicManager.shared
-        if BoringViewCoordinator.shared.pomodoroLiveActivityEnabled,
-           !viewModel.hideOnClosed {
-            width = max(width, windowSize.width)
+        if BoringViewCoordinator.shared.pomodoroLiveActivityEnabled {
+            width = max(width, 640)
         } else if (music.isPlaying || !music.isPlayerIdle),
            BoringViewCoordinator.shared.musicLiveActivityEnabled,
            !viewModel.hideOnClosed {
@@ -300,5 +300,10 @@ final class BoringNotchHost {
         DispatchQueue.main.async { [weak self] in
             self?.updateMousePassThrough()
         }
+    }
+
+    func refreshAllNotchGeometry() {
+        vm.refreshNotchGeometry()
+        viewModels.values.forEach { $0.refreshNotchGeometry() }
     }
 }

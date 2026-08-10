@@ -149,6 +149,7 @@ final class PanelManager: @unchecked Sendable {
             coordinator.currentView = .pomodoro
         }
         // Stay closed so the left/right wings are visible without hovering the island.
+        BoringNotchHost.shared.refreshAllNotchGeometry()
         BoringNotchHost.shared.close()
     }
 
