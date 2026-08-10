@@ -145,7 +145,7 @@ final class BoringNotchHost {
         let music = MusicManager.shared
         if BoringViewCoordinator.shared.pomodoroLiveActivityEnabled,
            !viewModel.hideOnClosed {
-            width = max(width, PomodoroNotchMetrics.make(from: viewModel).expandedWidth)
+            width = max(width, windowSize.width)
         } else if (music.isPlaying || !music.isPlayerIdle),
            BoringViewCoordinator.shared.musicLiveActivityEnabled,
            !viewModel.hideOnClosed {
@@ -258,6 +258,7 @@ final class BoringNotchHost {
                     return w
                 }()
                 positionWindow(win, on: screen, changeAlpha: changeAlpha)
+                viewModel.refreshNotchGeometry()
             }
             if let window {
                 window.close()
@@ -278,6 +279,7 @@ final class BoringNotchHost {
             }
             if let window {
                 positionWindow(window, on: selectedScreen, changeAlpha: changeAlpha)
+                vm.refreshNotchGeometry()
             }
         }
     }

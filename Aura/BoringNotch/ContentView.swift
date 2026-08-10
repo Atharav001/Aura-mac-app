@@ -64,7 +64,7 @@ struct ContentView: View {
         {
             chinWidth = 640
         } else if shouldShowPomodoroLiveActivity {
-            chinWidth = PomodoroNotchMetrics.make(from: vm).expandedWidth
+            chinWidth = windowSize.width
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
@@ -205,30 +205,26 @@ struct ContentView: View {
                         .frame(width: computedChinWidth, height: vm.chinHeight)
                 }
             }
+            .padding(.bottom, 8)
+            .frame(maxWidth: windowSize.width, maxHeight: windowSize.height, alignment: .top)
+            .compositingGroup()
+            .scaleEffect(
+                x: gestureScale,
+                y: gestureScale,
+                anchor: .top
+            )
+            .animation(.smooth, value: gestureProgress)
+            .background(dragDetector)
 
-            // Menu-bar wings sit outside the black notch clip so timer / Focus|Break
-            // remain visible over the system menu bar on every MacBook notch size.
+            // Wings sit above the composited notch layer — labels render on the menu bar.
             if shouldShowPomodoroLiveActivity {
                 PomodoroMenubarWingsOverlay()
+                    .frame(maxWidth: windowSize.width, alignment: .center)
                     .padding(.top, vm.effectiveClosedNotchHeight == 0 ? 10 : 0)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                    .animation(
-                        .interactiveSpring(response: 0.38, dampingFraction: 0.8),
-                        value: coordinator.pomodoroLiveActivityEnabled
-                    )
-                    .zIndex(3)
+                    .allowsHitTesting(false)
+                    .zIndex(20)
             }
         }
-        .padding(.bottom, 8)
-        .frame(maxWidth: windowSize.width, maxHeight: windowSize.height, alignment: .top)
-        .compositingGroup()
-        .scaleEffect(
-            x: gestureScale,
-            y: gestureScale,
-            anchor: .top
-        )
-        .animation(.smooth, value: gestureProgress)
-        .background(dragDetector)
         .preferredColorScheme(.dark)
         .environmentObject(vm)
         .onChange(of: vm.anyDropZoneTargeting) { _, isTargeted in

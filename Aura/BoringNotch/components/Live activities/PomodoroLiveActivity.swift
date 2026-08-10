@@ -3,46 +3,35 @@
 //  Aura
 //
 //  Closed-notch status meter — timer left of the cutout, Focus/Break on the right.
-//  Rendered over the menu bar (outside the black notch clip) so wings stay visible
-//  on every MacBook notch width / height.
+//  Wings are laid out from NSScreen auxiliary areas (NotchGeometry) so spacing
+//  adapts to 14"/16" MacBook Pro, Air, and non-notch displays.
 //
 
 import AuraShared
 import SwiftUI
 
-/// Layout metrics derived from the physical notch size on the current display.
-struct PomodoroNotchMetrics {
-    let cutoutWidth: CGFloat
-    let barHeight: CGFloat
-    let wingWidth: CGFloat
-    let expandedWidth: CGFloat
+// MARK: - High-contrast menu-bar label (readable on light & dark wallpapers)
 
-    init(closedNotchSize: CGSize, effectiveHeight: CGFloat) {
-        cutoutWidth = max(closedNotchSize.width, 120)
-        barHeight = max(effectiveHeight, 22)
+private struct MenubarContrastText: View {
+    let text: String
+    var tint: Color = .white
 
-        // Scale wing gutters with notch height (14"/16" MacBooks differ).
-        let scaled = barHeight * 2.85
-        wingWidth = min(140, max(78, scaled))
-        expandedWidth = cutoutWidth + (2 * wingWidth)
-    }
-
-    static func make(from vm: BoringViewModel) -> PomodoroNotchMetrics {
-        PomodoroNotchMetrics(
-            closedNotchSize: vm.closedNotchSize,
-            effectiveHeight: vm.effectiveClosedNotchHeight
-        )
+    var body: some View {
+        Text(text)
+            .shadow(color: .black.opacity(0.95), radius: 0, x: 0, y: 0)
+            .shadow(color: .black.opacity(0.85), radius: 1.5, x: 0, y: 0.5)
+            .shadow(color: .black.opacity(0.55), radius: 3, x: 0, y: 1)
+            .foregroundStyle(tint)
     }
 }
 
-/// Menu-bar wings overlay — sits above the black cutout, not inside the clipped pill.
+// MARK: - Menu-bar wings (rendered over the system menu bar)
+
 struct PomodoroMenubarWingsOverlay: View {
     @EnvironmentObject var vm: BoringViewModel
-    @State private var controller = PomodoroController.shared
+    @Bindable private var controller = PomodoroController.shared
 
-    private var metrics: PomodoroNotchMetrics {
-        PomodoroNotchMetrics.make(from: vm)
-    }
+    private var geometry: NotchGeometry { vm.notchGeometry }
 
     private var phaseLabel: String {
         switch controller.phase {
@@ -53,51 +42,48 @@ struct PomodoroMenubarWingsOverlay: View {
 
     private var phaseColor: Color {
         switch controller.phase {
-        case .focus: return Color(red: 0.55, green: 0.75, blue: 1.0)
-        case .shortBreak: return Color(red: 0.40, green: 0.90, blue: 0.60)
-        case .longBreak: return Color(red: 0.40, green: 0.85, blue: 0.95)
+        case .focus: return Color(red: 0.60, green: 0.78, blue: 1.0)
+        case .shortBreak: return Color(red: 0.45, green: 0.92, blue: 0.62)
+        case .longBreak: return Color(red: 0.45, green: 0.86, blue: 0.96)
         }
     }
 
-    private var labelSize: CGFloat {
-        min(14, max(11, metrics.barHeight * 0.38))
-    }
+    private var hostWidth: CGFloat { windowSize.width }
+
+    private var wingWidth: CGFloat { geometry.wingWidth(hostWindowWidth: hostWidth) }
+
+    private var rowHeight: CGFloat { max(vm.effectiveClosedNotchHeight, geometry.menuBarHeight) }
 
     var body: some View {
         HStack(spacing: 0) {
-            // Left wing — countdown, aligned toward the cutout
-            Text(controller.formattedTime)
-                .font(.system(size: labelSize, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white)
+            // Left menu-bar wing — countdown (toward cutout)
+            MenubarContrastText(text: controller.formattedTime)
+                .font(.system(size: geometry.labelFontSize, weight: .semibold, design: .rounded).monospacedDigit())
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .shadow(color: .black.opacity(0.55), radius: 1.5, y: 0.5)
-                .frame(width: metrics.wingWidth, alignment: .trailing)
-                .padding(.trailing, 4)
+                .minimumScaleFactor(0.7)
+                .frame(width: wingWidth, alignment: .trailing)
+                .padding(.trailing, geometry.wingGap)
 
-            // Transparent gap over the hardware camera cutout
+            // Hardware cutout gap — transparent so the real menu bar shows through
             Color.clear
-                .frame(width: metrics.cutoutWidth)
+                .frame(width: geometry.cutoutWidth)
 
-            // Right wing — phase label, aligned away from the cutout
-            Text(phaseLabel)
-                .font(.system(size: labelSize, weight: .semibold, design: .rounded))
-                .foregroundStyle(phaseColor)
+            // Right menu-bar wing — phase label (away from cutout)
+            MenubarContrastText(text: phaseLabel, tint: phaseColor)
+                .font(.system(size: geometry.labelFontSize, weight: .semibold, design: .rounded))
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .shadow(color: .black.opacity(0.55), radius: 1.5, y: 0.5)
-                .frame(width: metrics.wingWidth, alignment: .leading)
-                .padding(.leading, 4)
+                .minimumScaleFactor(0.7)
+                .frame(width: wingWidth, alignment: .leading)
+                .padding(.leading, geometry.wingGap)
         }
-        .frame(width: metrics.expandedWidth, height: metrics.barHeight, alignment: .center)
-        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(width: hostWidth, height: rowHeight, alignment: .center)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(phaseLabel) timer \(controller.formattedTime)")
     }
 }
 
-/// Legacy name kept for call sites inside NotchLayout (center cutout filler).
+/// Narrow black cutout filler inside the clipped notch (wings stay in the overlay).
 struct PomodoroLiveActivity: View {
     @EnvironmentObject var vm: BoringViewModel
 
@@ -105,7 +91,7 @@ struct PomodoroLiveActivity: View {
         Rectangle()
             .fill(.black)
             .frame(
-                width: max(vm.closedNotchSize.width, 120),
+                width: vm.notchGeometry.cutoutWidth,
                 height: vm.effectiveClosedNotchHeight
             )
     }

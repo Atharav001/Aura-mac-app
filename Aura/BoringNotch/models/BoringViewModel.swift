@@ -36,6 +36,8 @@ class BoringViewModel: NSObject, ObservableObject {
 
     @Published var notchSize: CGSize = getClosedNotchSize()
     @Published var closedNotchSize: CGSize = getClosedNotchSize()
+    /// Live NSScreen-derived layout (cutout + auxiliary menu-bar wings).
+    @Published var notchGeometry: NotchGeometry = NotchGeometry.fallbackNotch
     
     let webcamManager = WebcamManager.shared
     @Published var isCameraExpanded: Bool = false
@@ -56,8 +58,8 @@ class BoringViewModel: NSObject, ObservableObject {
         super.init()
         
         self.screenUUID = screenUUID
-        notchSize = getClosedNotchSize(screenUUID: screenUUID)
-        closedNotchSize = notchSize
+        refreshNotchGeometry()
+        notchSize = closedNotchSize
 
         Publishers.CombineLatest3($dropZoneTargeting, $dragDetectorTargeting, $generalDropTargeting)
             .map { shelf, drag, general in
@@ -106,7 +108,18 @@ class BoringViewModel: NSObject, ObservableObject {
     var effectiveClosedNotchHeight: CGFloat {
         let currentScreen = screenUUID.flatMap { NSScreen.screen(withUUID: $0) }
         let noNotchAndFullscreen = hideOnClosed && (currentScreen?.safeAreaInsets.top ?? 0 <= 0 || currentScreen == nil)
-        return noNotchAndFullscreen ? 0 : closedNotchSize.height
+        return noNotchAndFullscreen ? 0 : max(notchGeometry.cutoutHeight, closedNotchSize.height)
+    }
+
+    /// Re-read NSScreen auxiliary areas / safe-area insets (call after display changes).
+    func refreshNotchGeometry() {
+        let screen = screenUUID.flatMap { NSScreen.screen(withUUID: $0) } ?? NSScreen.main
+        let geometry = NotchGeometry.measure(screen: screen)
+        notchGeometry = geometry
+        closedNotchSize = CGSize(width: geometry.cutoutWidth, height: geometry.cutoutHeight)
+        if notchState == .closed {
+            notchSize = closedNotchSize
+        }
     }
 
     var chinHeight: CGFloat {
@@ -203,7 +216,7 @@ class BoringViewModel: NSObject, ObservableObject {
             return
         }
         self.notchSize = getClosedNotchSize(screenUUID: self.screenUUID)
-        self.closedNotchSize = self.notchSize
+        refreshNotchGeometry()
         self.notchState = .closed
         self.isBatteryPopoverActive = false
         self.coordinator.sneakPeek.show = false
