@@ -64,8 +64,7 @@ struct ContentView: View {
         {
             chinWidth = 640
         } else if shouldShowPomodoroLiveActivity {
-            // Same expanded chin language as battery plug/charge banner.
-            chinWidth = PomodoroLiveActivity.expandedChinWidth
+            chinWidth = PomodoroNotchMetrics.make(from: vm).expandedWidth
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
@@ -199,17 +198,25 @@ struct ContentView: View {
                             }
                         }
                         .keyboardShortcut(KeyEquivalent(","), modifiers: .command)
-                        //                    Button("Edit") { // Doesnt work....
-                        //                        let dn = DynamicNotch(content: EditPanelView())
-                        //                        dn.toggle()
-                        //                    }
-                        //                    .keyboardShortcut("E", modifiers: .command)
                     }
                 if vm.chinHeight > 0 {
                     Rectangle()
                         .fill(Color.black.opacity(0.01))
                         .frame(width: computedChinWidth, height: vm.chinHeight)
                 }
+            }
+
+            // Menu-bar wings sit outside the black notch clip so timer / Focus|Break
+            // remain visible over the system menu bar on every MacBook notch size.
+            if shouldShowPomodoroLiveActivity {
+                PomodoroMenubarWingsOverlay()
+                    .padding(.top, vm.effectiveClosedNotchHeight == 0 ? 10 : 0)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                    .animation(
+                        .interactiveSpring(response: 0.38, dampingFraction: 0.8),
+                        value: coordinator.pomodoroLiveActivityEnabled
+                    )
+                    .zIndex(3)
             }
         }
         .padding(.bottom, 8)
@@ -295,12 +302,8 @@ struct ContentView: View {
                         }
                         .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
                       } else if shouldShowPomodoroLiveActivity {
+                          // Black cutout only — wings render in PomodoroMenubarWingsOverlay.
                           PomodoroLiveActivity()
-                              .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                              .animation(
-                                  .interactiveSpring(response: 0.38, dampingFraction: 0.8),
-                                  value: coordinator.pomodoroLiveActivityEnabled
-                              )
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
                           InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering, gestureProgress: $gestureProgress)
                               .transition(.opacity)

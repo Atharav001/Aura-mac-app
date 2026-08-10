@@ -145,7 +145,7 @@ final class BoringNotchHost {
         let music = MusicManager.shared
         if BoringViewCoordinator.shared.pomodoroLiveActivityEnabled,
            !viewModel.hideOnClosed {
-            width = max(width, PomodoroLiveActivity.expandedChinWidth)
+            width = max(width, PomodoroNotchMetrics.make(from: viewModel).expandedWidth)
         } else if (music.isPlaying || !music.isPlayerIdle),
            BoringViewCoordinator.shared.musicLiveActivityEnabled,
            !viewModel.hideOnClosed {
