@@ -12,16 +12,20 @@ struct WidgetContainer<Content: View>: View {
     var usesAdaptiveScale: Bool
     var designWidth: CGFloat
     var designHeight: CGFloat
+    /// Optional chrome action — e.g. move Pomodoro into the Dynamic Island.
+    var onMoveToNotch: (() -> Void)?
 
     init(
         usesAdaptiveScale: Bool = true,
         designWidth: CGFloat = 260,
         designHeight: CGFloat = 360,
+        onMoveToNotch: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.usesAdaptiveScale = usesAdaptiveScale
         self.designWidth = designWidth
         self.designHeight = designHeight
+        self.onMoveToNotch = onMoveToNotch
         self.content = content()
     }
 
@@ -125,46 +129,70 @@ struct WidgetContainer<Content: View>: View {
     }
 
     private var chrome: some View {
-        HStack(spacing: 8) {
-            Button {
-                guard let panel = panelWindow as? FloatingPanel else { return }
-                PanelManager.shared.closePanel(id: panel.panelID)
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(LiquidGlass.secondaryText)
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(LiquidGlass.fill))
-            }
-            .buttonStyle(.plain)
-            .help("Close")
+        ZStack {
+            // Must sit under buttons; Spacers pass hits through so this receives drags.
+            WindowDragHandle()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            Spacer()
-
-            Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                    showControls.toggle()
+            HStack(spacing: 8) {
+                Button {
+                    guard let panel = panelWindow as? FloatingPanel else { return }
+                    PanelManager.shared.closePanel(id: panel.panelID)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(LiquidGlass.secondaryText)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(LiquidGlass.fill))
+                        .contentShape(Circle())
                 }
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(showControls ? LiquidGlass.primaryText : LiquidGlass.secondaryText)
-                    .frame(width: 22, height: 22)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(showControls ? LiquidGlass.fillStrong : LiquidGlass.fillSoft)
-                    )
+                .buttonStyle(.plain)
+                .help("Close")
+
+                // Hit-testing off so mouse events fall through to WindowDragHandle.
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
+
+                if let onMoveToNotch {
+                    Button(action: onMoveToNotch) {
+                        Image(systemName: "arrow.up.to.line.compact")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(LiquidGlass.secondaryText)
+                            .frame(width: 26, height: 26)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(LiquidGlass.fillSoft)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Move to Dynamic Island")
+                }
+
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                        showControls.toggle()
+                    }
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(showControls ? LiquidGlass.primaryText : LiquidGlass.secondaryText)
+                        .frame(width: 26, height: 26)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(showControls ? LiquidGlass.fillStrong : LiquidGlass.fillSoft)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Opacity & blur")
             }
-            .buttonStyle(.plain)
-            .help("Opacity & blur")
+            .padding(.horizontal, 10)
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .padding(.bottom, 2)
         .frame(maxWidth: .infinity)
+        .frame(height: 36)
         .contentShape(Rectangle())
-        // Native AppKit drag — SwiftUI DragGesture + setFrameOrigin lags badly.
-        .background(WindowDragHandle())
     }
 
     private var controls: some View {

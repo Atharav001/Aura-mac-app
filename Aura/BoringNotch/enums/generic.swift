@@ -28,6 +28,7 @@ public enum NotchViews {
     case home
     case calendar
     case shelf
+    case pomodoro
 }
 
 enum SettingsEnum {

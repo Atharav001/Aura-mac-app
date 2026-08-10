@@ -126,10 +126,39 @@ final class PanelManager: @unchecked Sendable {
         }
 
         _ = spawnPanel(key: Self.pomodoroKey, size: NSSize(width: 300, height: 520)) {
-            WidgetContainer(designWidth: 260, designHeight: 400) {
+            WidgetContainer(
+                designWidth: 260,
+                designHeight: 400,
+                onMoveToNotch: { PanelManager.shared.movePomodoroToNotch() }
+            ) {
                 PomodoroWidget(initialDuration: initialDuration, autoStart: autoStart)
             }
         }
+    }
+
+    /// Closes the floating Pomodoro panel and pins the timer into the Dynamic Island.
+    @MainActor
+    func movePomodoroToNotch() {
+        if let existingID = lock.withLock({ keyedPanels[Self.pomodoroKey] }) {
+            closePanel(id: existingID)
+        }
+        let coordinator = BoringViewCoordinator.shared
+        coordinator.pomodoroLiveActivityEnabled = true
+        withAnimation(.smooth) {
+            coordinator.currentView = .pomodoro
+        }
+        BoringNotchHost.shared.open()
+    }
+
+    /// Dismisses notch live activity and reopens the floating Pomodoro widget.
+    @MainActor
+    func restorePomodoroFromNotch() {
+        BoringViewCoordinator.shared.pomodoroLiveActivityEnabled = false
+        if BoringViewCoordinator.shared.currentView == .pomodoro {
+            BoringViewCoordinator.shared.currentView = .home
+        }
+        BoringNotchHost.shared.close()
+        spawnPomodoroWidget()
     }
 
     @MainActor
@@ -186,7 +215,11 @@ final class PanelManager: @unchecked Sendable {
             }
         }
         _ = spawnPanel(key: Self.pomodoroKey, size: pomoSize, position: pomoOrigin) {
-            WidgetContainer(designWidth: 260, designHeight: 400) {
+            WidgetContainer(
+                designWidth: 260,
+                designHeight: 400,
+                onMoveToNotch: { PanelManager.shared.movePomodoroToNotch() }
+            ) {
                 PomodoroWidget()
             }
         }

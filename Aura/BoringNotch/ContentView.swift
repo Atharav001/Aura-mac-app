@@ -63,6 +63,9 @@ struct ContentView: View {
             && vm.notchState == .closed && Defaults[.showPowerStatusNotifications]
         {
             chinWidth = 640
+        } else if shouldShowPomodoroLiveActivity {
+            // Same expanded chin language as battery plug/charge banner.
+            chinWidth = 560
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
@@ -76,6 +79,15 @@ struct ContentView: View {
         }
 
         return chinWidth
+    }
+
+    /// Pomodoro closed-notch wings take priority over music/face while pinned.
+    private var shouldShowPomodoroLiveActivity: Bool {
+        coordinator.pomodoroLiveActivityEnabled
+            && vm.notchState == .closed
+            && !vm.hideOnClosed
+            && !(coordinator.expandingView.show && coordinator.expandingView.type == .battery
+                && Defaults[.showPowerStatusNotifications])
     }
 
     var body: some View {
@@ -282,6 +294,9 @@ struct ContentView: View {
                             .frame(width: 76, alignment: .trailing)
                         }
                         .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
+                      } else if shouldShowPomodoroLiveActivity {
+                          PomodoroLiveActivity()
+                              .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
                           InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering, gestureProgress: $gestureProgress)
                               .transition(.opacity)
@@ -349,6 +364,8 @@ struct ContentView: View {
                         CalendarTabView()
                     case .shelf:
                         ShelfView()
+                    case .pomodoro:
+                        PomodoroTabView()
                     }
                 }
                 .transition(
@@ -503,6 +520,9 @@ struct ContentView: View {
     }
 
     private func doOpen() {
+        if coordinator.pomodoroLiveActivityEnabled && vm.notchState == .closed {
+            coordinator.currentView = .pomodoro
+        }
         withAnimation(animationSpring) {
             vm.open()
         }
