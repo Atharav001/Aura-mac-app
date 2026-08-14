@@ -250,6 +250,11 @@ final class PomodoroController {
             advanceCycle(from: completedPhase)
             persist()
 
+            // If in notch form factor, maintain closed compact notch UI
+            if BoringViewCoordinator.shared.pomodoroLiveActivityEnabled {
+                BoringNotchHost.shared.close()
+            }
+
             if shouldAutoStartNext && autoContinue {
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(nanoseconds: 1_200_000_000)

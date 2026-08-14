@@ -142,6 +142,8 @@ final class TimerAlertService {
             object: nil,
             userInfo: ["source": source]
         )
+        ScreenEdgeGlowManager.shared.triggerGlow()
+        BoringViewCoordinator.shared.triggerNotchGlow()
         NSApp.requestUserAttention(.informationalRequest)
     }
 

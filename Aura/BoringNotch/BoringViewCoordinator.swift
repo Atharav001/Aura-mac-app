@@ -64,6 +64,41 @@ class BoringViewCoordinator: ObservableObject {
     /// True only after the user taps ↑ on the Pomodoro widget (not persisted across launches).
     @Published var pomodoroLiveActivityEnabled: Bool = false
 
+    /// Animated glow effect around the Dynamic Island notch shape upon timer completion.
+    @Published var isNotchGlowing: Bool = false
+    @Published var notchGlowOpacity: Double = 0.0
+
+    private var notchGlowTask: Task<Void, Never>?
+
+    func triggerNotchGlow() {
+        notchGlowTask?.cancel()
+        notchGlowTask = Task { @MainActor in
+            withAnimation(.easeIn(duration: 0.25)) {
+                isNotchGlowing = true
+                notchGlowOpacity = 1.0
+            }
+            // Pulse effect
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.5)) {
+                notchGlowOpacity = 0.5
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.5)) {
+                notchGlowOpacity = 1.0
+            }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.6)) {
+                notchGlowOpacity = 0.0
+            }
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled else { return }
+            isNotchGlowing = false
+        }
+    }
+
     @AppStorage("alwaysShowTabs") var alwaysShowTabs: Bool = true {
         didSet {
             if !alwaysShowTabs {

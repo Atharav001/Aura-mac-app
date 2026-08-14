@@ -118,6 +118,28 @@ struct ContentView: View {
                             .frame(height: 1)
                             .padding(.horizontal, topCornerRadius)
                     }
+                    .overlay {
+                        if coordinator.isNotchGlowing {
+                            currentNotchShape
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(red: 0.35, green: 0.75, blue: 1.0),
+                                            Color(red: 0.55, green: 0.95, blue: 0.65),
+                                            Color(red: 1.0, green: 0.65, blue: 0.35),
+                                            Color(red: 0.35, green: 0.75, blue: 1.0)
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 3.5
+                                )
+                                .shadow(color: Color.cyan.opacity(0.85), radius: 8)
+                                .shadow(color: Color.orange.opacity(0.65), radius: 14)
+                                .opacity(coordinator.notchGlowOpacity)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .shadow(
                         color: ((vm.notchState == .open || isHovering) && Defaults[.enableShadow])
                             ? .black.opacity(0.7) : .clear, radius: Defaults[.cornerRadiusScaling] ? 6 : 4
@@ -155,6 +177,12 @@ struct ContentView: View {
                             .panGesture(direction: .up) { translation, phase in
                                 handleUpGesture(translation: translation, phase: phase)
                             }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: TimerAlertService.timerAttentionNotification)) { _ in
+                        coordinator.triggerNotchGlow()
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: .pomodoroComplete)) { _ in
+                        coordinator.triggerNotchGlow()
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .sharingDidFinish)) { _ in
                         if vm.notchState == .open && !isHovering && !vm.isBatteryPopoverActive {

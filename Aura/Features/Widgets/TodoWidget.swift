@@ -3,10 +3,12 @@ import AuraShared
 
 struct TodoWidget: View {
     @State private var viewModel = TodoViewModel()
-    @State private var hoveredDelete: UUID?
+    @State private var hoveredRowID: UUID?
+    @State private var hoveredDeleteID: UUID?
     @State private var showListManager = false
     @State private var settingsTick = 0
-    @FocusState private var textFieldFocused: Bool
+    @State private var selectedTabListID: UUID?
+    @FocusState private var mainTextFieldFocused: Bool
     @FocusState private var focusedComposeListID: UUID?
     @FocusState private var listNameFocused: Bool
     @FocusState private var editingFocused: Bool
@@ -33,33 +35,45 @@ struct TodoWidget: View {
         Array(viewModel.visibleLists.prefix(maxColumns))
     }
 
+    private var activeList: TodoList? {
+        if let selectedTabListID, let found = viewModel.lists.first(where: { $0.id == selectedTabListID }) {
+            return found
+        }
+        return columnLists.first ?? viewModel.lists.first
+    }
+
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 10) {
             header
-            // Single-list mode keeps one top field; multi-column uses per-list fields only.
-            if columnLists.count <= 1 {
-                composeRow
-            }
+            
             if showListManager {
-                listManager
+                listManagerSheet
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            columnsBoard
+
+            if columnLists.count <= 1 {
+                if let list = activeList {
+                    singleListBoard(list)
+                } else {
+                    emptyStateView
+                }
+            } else {
+                columnsBoard
+            }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: showListManager)
-        .animation(.spring(response: 0.4, dampingFraction: 0.88), value: columnLists.map(\.id))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: showListManager)
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: columnLists.map(\.id))
+        .animation(.spring(response: 0.3, dampingFraction: 0.82), value: selectedTabListID)
         .onAppear {
-            // Keep at least two pinned columns when multiple lists exist.
             ensurePinnedColumns()
             publishColumnCount()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                if columnLists.count <= 1 {
-                    textFieldFocused = true
-                } else if let first = columnLists.first {
-                    focusedComposeListID = first.id
-                }
+            if selectedTabListID == nil {
+                selectedTabListID = columnLists.first?.id ?? viewModel.lists.first?.id
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                mainTextFieldFocused = true
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .settingsDidChange)) { _ in
@@ -69,6 +83,7 @@ struct TodoWidget: View {
         .onReceive(NotificationCenter.default.publisher(for: .auraFocusTodoList)) { note in
             if let id = note.userInfo?["listID"] as? UUID {
                 viewModel.activeComposeListID = id
+                selectedTabListID = id
                 focusedComposeListID = id
             }
         }
@@ -97,121 +112,240 @@ struct TodoWidget: View {
         viewModel.reload()
     }
 
-    // MARK: - Header
+    // MARK: - Premium Structured Header
 
     private var header: some View {
         HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Aura To-Do")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(LiquidGlass.primaryText)
-                Text(subtitle)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(LiquidGlass.secondaryText)
-            }
-            Spacer(minLength: 0)
-            glassIconButton(
-                systemName: showListManager ? "rectangle.split.3x1.fill" : "rectangle.split.3x1",
-                active: showListManager
-            ) {
-                withAnimation { showListManager.toggle() }
-            }
-            .help("Manage lists · rename, show/hide columns, create lists")
-        }
-    }
-
-    private var subtitle: String {
-        let cols = columnLists.count
-        let open = columnLists.reduce(0) { $0 + $1.incompleteCount }
-        if cols <= 1 {
-            return "\(open) open · tap list name to rename"
-        }
-        return "\(cols) lists · \(open) open · tap name to rename"
-    }
-
-    // MARK: - Compose
-
-    private var composeRow: some View {
-        HStack(spacing: 8) {
-            if viewModel.lists.count > 1 {
-                Menu {
-                    ForEach(viewModel.lists) { list in
-                        Button {
-                            viewModel.activeComposeListID = list.id
-                        } label: {
-                            HStack {
-                                Text(list.name)
-                                if viewModel.activeComposeListID == list.id {
-                                    Image(systemName: "checkmark")
+            // List tabs / title
+            if viewModel.lists.count > 1 && columnLists.count <= 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(viewModel.lists) { list in
+                            let isSelected = (selectedTabListID ?? activeList?.id) == list.id
+                            Button {
+                                withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
+                                    selectedTabListID = list.id
+                                    viewModel.activeComposeListID = list.id
                                 }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(list.accentColor)
+                                        .frame(width: 7, height: 7)
+
+                                    Text(list.name)
+                                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium, design: .rounded))
+                                        .foregroundStyle(isSelected ? LiquidGlass.primaryText : LiquidGlass.secondaryText)
+                                    
+                                    if list.incompleteCount > 0 {
+                                        Text("\(list.incompleteCount)")
+                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .foregroundStyle(isSelected ? list.accentColor : LiquidGlass.tertiaryText)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(
+                                                Capsule()
+                                                    .fill(list.accentColor.opacity(isSelected ? 0.22 : 0.08))
+                                            )
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule()
+                                        .fill(isSelected ? LiquidGlass.fillStrong : LiquidGlass.fillSoft)
+                                        .overlay(
+                                            Capsule()
+                                                .stroke(isSelected ? list.accentColor.opacity(0.45) : LiquidGlass.hairline, lineWidth: 0.8)
+                                        )
+                                )
                             }
+                            .buttonStyle(.plain)
                         }
                     }
-                } label: {
-                    Circle()
-                        .fill(currentComposeColor)
-                        .frame(width: 10, height: 10)
-                        .padding(9)
-                        .background(capsuleFill)
                 }
-                .menuStyle(.borderlessButton)
-                .frame(width: 34, height: 34)
-                .help("Add to list")
+            } else {
+                HStack(spacing: 7) {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(activeList?.accentColor ?? Color(red: 0.32, green: 0.55, blue: 1.0))
+
+                    Text("Tasks")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(LiquidGlass.primaryText)
+                    
+                    if let active = activeList {
+                        Text("•  \(active.name)")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(LiquidGlass.secondaryText)
+                    }
+                }
             }
 
-            TextField("Add a task…", text: $viewModel.newItemTitle)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(LiquidGlass.primaryText)
-                .focused($textFieldFocused)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(capsuleFill)
-                .onSubmit { viewModel.addItem() }
+            Spacer(minLength: 4)
 
-            Button(action: { viewModel.addItem() }) {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
+            // Completion statistics pill
+            if let active = activeList {
+                let total = active.items.count
+                let completed = active.items.filter(\.isCompleted).count
+                if total > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(active.accentColor.opacity(0.9))
+                        Text("\(completed)/\(total)")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(LiquidGlass.secondaryText)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                     .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 0.32, green: 0.55, blue: 1.0),
-                                        Color(red: 0.28, green: 0.78, blue: 0.88)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
+                        Capsule()
+                            .fill(LiquidGlass.fillSoft)
+                            .overlay(Capsule().stroke(LiquidGlass.hairline, lineWidth: 0.6))
                     )
-                    .shadow(color: Color(red: 0.3, green: 0.55, blue: 1.0).opacity(0.35), radius: 8, y: 2)
+                }
             }
-            .buttonStyle(.plain)
-            .help("Add task")
+
+            // Glass action button for managing lists
+            glassIconButton(
+                systemName: showListManager ? "slider.horizontal.3" : "slider.horizontal.3",
+                active: showListManager
+            ) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                    showListManager.toggle()
+                }
+            }
+            .help("Manage lists and columns")
         }
     }
 
-    private var currentComposeColor: Color {
-        let id = viewModel.activeComposeListID
-        return viewModel.lists.first(where: { $0.id == id })?.accentColor
-            ?? Color(red: 0.36, green: 0.55, blue: 1.0)
+    // MARK: - Single List Board Structure
+
+    private func singleListBoard(_ list: TodoList) -> some View {
+        let items = list.sortedItems(showCompleted: showCompleted)
+        let totalItems = list.items.count
+        let completedCount = list.items.filter(\.isCompleted).count
+        let progress = totalItems > 0 ? Double(completedCount) / Double(totalItems) : 0.0
+
+        return VStack(spacing: 10) {
+            // Ultra-Clean Unified Task Input Field
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(list.accentColor)
+                    .frame(width: 8, height: 8)
+                    .padding(.leading, 12)
+
+                TextField("Add a task to \(list.name)…", text: $viewModel.newItemTitle)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(LiquidGlass.primaryText)
+                    .focused($mainTextFieldFocused)
+                    .onSubmit {
+                        viewModel.activeComposeListID = list.id
+                        viewModel.addItem(to: list.id)
+                    }
+
+                if !viewModel.newItemTitle.isEmpty {
+                    Button(action: {
+                        viewModel.activeComposeListID = list.id
+                        viewModel.addItem(to: list.id)
+                    }) {
+                        HStack(spacing: 3) {
+                            Text("Add")
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(list.accentColor)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 6)
+                    .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .frame(height: 36)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.70))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(
+                                mainTextFieldFocused
+                                    ? list.accentColor.opacity(0.65)
+                                    : LiquidGlass.hairline,
+                                lineWidth: mainTextFieldFocused ? 1.2 : 0.8
+                            )
+                    )
+            )
+            .shadow(color: mainTextFieldFocused ? list.accentColor.opacity(0.15) : Color.black.opacity(0.03), radius: 6, y: 2)
+
+            // Structured Thin Progress Meter
+            if totalItems > 0 {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(LiquidGlass.fillSoft)
+                            .frame(height: 3)
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [list.accentColor, list.accentColor.opacity(0.7)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(0, geo.size.width * CGFloat(progress)), height: 3)
+                            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: progress)
+                    }
+                }
+                .frame(height: 3)
+                .padding(.horizontal, 2)
+            }
+
+            // Structured Task Container Card
+            if items.isEmpty {
+                emptyListContent
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: compactRows ? 3 : 5) {
+                        ForEach(items) { item in
+                            todoRow(item, accent: list.accentColor)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .padding(.horizontal, 2)
+                }
+                .overlay(alignment: .top) {
+                    if let completedID = viewModel.completedItemID {
+                        ConfettiView()
+                            .allowsHitTesting(false)
+                            .id(completedID)
+                            .onAppear {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                                    viewModel.clearConfetti()
+                                }
+                            }
+                    }
+                }
+            }
+        }
     }
 
-    // MARK: - Columns
+    // MARK: - Multi Column Board Structure
 
     @ViewBuilder
     private var columnsBoard: some View {
         if columnLists.isEmpty {
-            Spacer()
-            Text("Pin a list to show it as a column")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(LiquidGlass.tertiaryText)
-            Spacer()
+            emptyStateView
         } else {
-            HStack(alignment: .top, spacing: 6) {
+            HStack(alignment: .top, spacing: 10) {
                 ForEach(columnLists) { list in
                     listColumn(list)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -236,23 +370,17 @@ struct TodoWidget: View {
     private func listColumn(_ list: TodoList) -> some View {
         let items = list.sortedItems(showCompleted: showCompleted)
 
-        return VStack(alignment: .leading, spacing: 5) {
-            // Column header — tap name to rename
-            HStack(spacing: 5) {
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [list.accentColor, list.accentColor.opacity(0.55)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .frame(width: 3, height: 12)
+        return VStack(alignment: .leading, spacing: 8) {
+            // Column header
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(list.accentColor)
+                    .frame(width: 8, height: 8)
 
                 if viewModel.editingListID == list.id {
                     TextField("List name", text: $viewModel.editingListName)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(LiquidGlass.primaryText)
                         .focused($listNameFocused)
                         .onSubmit { viewModel.commitRenameList() }
@@ -260,7 +388,7 @@ struct TodoWidget: View {
                         .onAppear { listNameFocused = true }
                 } else {
                     Text(list.name)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(LiquidGlass.primaryText)
                         .lineLimit(1)
                         .contentShape(Rectangle())
@@ -271,15 +399,16 @@ struct TodoWidget: View {
                 Spacer(minLength: 0)
 
                 Text("\(list.incompleteCount)")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(list.accentColor.opacity(0.9))
-                    .padding(.horizontal, 6)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(list.accentColor)
+                    .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(list.accentColor.opacity(colorScheme == .dark ? 0.18 : 0.14)))
+                    .background(Capsule().fill(list.accentColor.opacity(colorScheme == .dark ? 0.20 : 0.14)))
             }
+            .padding(.horizontal, 4)
 
-            // Real per-list text field
-            HStack(spacing: 5) {
+            // Column task input field
+            HStack(spacing: 6) {
                 TextField(
                     "Add to \(list.name)…",
                     text: Binding(
@@ -288,7 +417,7 @@ struct TodoWidget: View {
                     )
                 )
                 .textFieldStyle(.plain)
-                .font(.system(size: 11, weight: .regular))
+                .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(LiquidGlass.primaryText)
                 .focused($focusedComposeListID, equals: list.id)
                 .onSubmit {
@@ -301,37 +430,29 @@ struct TodoWidget: View {
                     viewModel.addItem(to: list.id)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(list.accentColor)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(list.accentColor.opacity(colorScheme == .dark ? 0.10 : 0.08))
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.05) : Color.white.opacity(0.55))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(list.accentColor.opacity(0.35), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(LiquidGlass.hairline, lineWidth: 0.8)
                     )
             )
 
             if items.isEmpty {
-                VStack(spacing: 4) {
-                    Image(systemName: "checklist")
-                        .font(.system(size: 14, weight: .light))
-                        .foregroundStyle(LiquidGlass.tertiaryText)
-                    Text("No tasks")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(LiquidGlass.tertiaryText)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                emptyListContent
             } else {
                 ScrollView {
-                    LazyVStack(spacing: compactRows ? 3 : 4) {
+                    LazyVStack(spacing: compactRows ? 3 : 5) {
                         ForEach(items) { item in
                             todoRow(item, accent: list.accentColor)
                         }
@@ -340,159 +461,76 @@ struct TodoWidget: View {
                 }
             }
         }
-        .padding(6)
+        .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .frostCard(cornerRadius: 12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.white.opacity(0.30))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(LiquidGlass.hairline, lineWidth: 0.7)
+                )
+        )
     }
 
-    // MARK: - List manager
-
-    private var listManager: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("COLUMNS")
-                    .font(.system(size: 9, weight: .semibold))
-                    .tracking(1.1)
-                    .foregroundStyle(LiquidGlass.tertiaryText)
-                Spacer()
-                Text("Show up to \(maxColumns)")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(LiquidGlass.secondaryText)
-            }
-
-            ScrollView {
-                VStack(spacing: 3) {
-                    ForEach(viewModel.lists) { list in
-                        let visibleCount = viewModel.visibleLists.count
-                        let canShowMore = visibleCount < maxColumns || list.isPinnedVisible
-
-                        HStack(spacing: 6) {
-                            Button {
-                                if list.isPinnedVisible || canShowMore {
-                                    viewModel.toggleListVisibility(list)
-                                }
-                            } label: {
-                                Image(systemName: list.isPinnedVisible ? "eye.fill" : "eye.slash")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(
-                                        list.isPinnedVisible
-                                            ? list.accentColor
-                                            : LiquidGlass.tertiaryText
-                                    )
-                                    .frame(width: 20, height: 20)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .help(
-                                list.isPinnedVisible
-                                    ? "Hide column"
-                                    : (canShowMore ? "Show as column" : "Max \(maxColumns) columns — hide another first")
-                            )
-                            .opacity(canShowMore || list.isPinnedVisible ? 1 : 0.4)
-
-                            Circle()
-                                .fill(list.accentColor)
-                                .frame(width: 7, height: 7)
-
-                            Text(list.name)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(LiquidGlass.primaryText)
-                                .lineLimit(1)
-
-                            Spacer(minLength: 0)
-
-                            Text("\(list.incompleteCount)")
-                                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                .foregroundStyle(LiquidGlass.tertiaryText)
-
-                            if viewModel.lists.count > 1 {
-                                Button {
-                                    viewModel.deleteList(list)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.system(size: 9, weight: .medium))
-                                        .foregroundStyle(.red.opacity(0.55))
-                                        .frame(width: 20, height: 20)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(list.isPinnedVisible ? LiquidGlass.fillSoft : Color.clear)
-                        )
-                    }
-                }
-            }
-            .frame(maxHeight: 96)
-
-            if viewModel.isCreatingList {
-                HStack(spacing: 6) {
-                    TextField("List name", text: $viewModel.newListName)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11))
-                        .foregroundStyle(LiquidGlass.primaryText)
-                        .focused($listNameFocused)
-                        .onSubmit { viewModel.createList() }
-                    Button("Add") { viewModel.createList() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.30, green: 0.55, blue: 1.0))
-                }
-                .padding(6)
-                .background(capsuleFill)
-                .onAppear { listNameFocused = true }
-            } else {
-                Button {
-                    viewModel.isCreatingList = true
-                } label: {
-                    Label("New list", systemImage: "plus")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(LiquidGlass.secondaryText)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(8)
-        .frostCard(cornerRadius: 12)
-    }
-
-    // MARK: - Row
+    // MARK: - Task Row (Ultra Premium & Structured)
 
     private func todoRow(_ item: TodoItem, accent: Color) -> some View {
-        HStack(spacing: 8) {
+        let isHovered = hoveredRowID == item.id
+
+        return HStack(spacing: 10) {
+            // Interactive Custom Checkbox Circle
             Button {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.7)) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
                     viewModel.toggleItem(item)
                 }
             } label: {
-                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: compactRows ? 13 : 14, weight: .medium))
-                    .foregroundStyle(item.isCompleted ? accent.opacity(0.9) : LiquidGlass.tertiaryText)
-                    .scaleEffect(item.isCompleted ? 1.06 : 1.0)
-                    .animation(.spring(response: 0.28, dampingFraction: 0.55), value: item.isCompleted)
+                ZStack {
+                    Circle()
+                        .stroke(
+                            item.isCompleted ? accent : LiquidGlass.tertiaryText.opacity(0.6),
+                            lineWidth: item.isCompleted ? 0 : 1.3
+                        )
+                        .frame(width: 17, height: 17)
+
+                    if item.isCompleted {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [accent, accent.opacity(0.85)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 17, height: 17)
+
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .scaleEffect(item.isCompleted ? 1.06 : 1.0)
             }
             .buttonStyle(.plain)
 
+            // Star Favorite Button
             Button {
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
                     viewModel.toggleStar(item)
                 }
             } label: {
                 Image(systemName: item.isStarred ? "star.fill" : "star")
-                    .font(.system(size: compactRows ? 10 : 11, weight: .semibold))
-                    .foregroundStyle(item.isStarred ? Color(red: 1.0, green: 0.78, blue: 0.2) : LiquidGlass.tertiaryText.opacity(0.55))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(item.isStarred ? Color(red: 1.0, green: 0.76, blue: 0.15) : LiquidGlass.tertiaryText.opacity(isHovered ? 0.6 : 0.25))
             }
             .buttonStyle(.plain)
             .help(item.isStarred ? "Unstar task" : "Star task")
 
+            // Task Title Text / Inline Editor
             if viewModel.editingItemID == item.id {
-                TextField("Task", text: $viewModel.editingItemTitle)
+                TextField("Task title", text: $viewModel.editingItemTitle)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(LiquidGlass.primaryText)
                     .focused($editingFocused)
                     .onSubmit { viewModel.commitEdit() }
@@ -500,13 +538,13 @@ struct TodoWidget: View {
                     .onAppear { editingFocused = true }
             } else {
                 Text(item.title)
-                    .font(.system(size: compactRows ? 11 : 12, weight: .regular))
+                    .font(.system(size: compactRows ? 12 : 13, weight: item.isStarred ? .medium : .regular))
                     .foregroundStyle(
                         item.isCompleted
                             ? LiquidGlass.tertiaryText
                             : LiquidGlass.primaryText
                     )
-                    .strikethrough(item.isCompleted, color: LiquidGlass.tertiaryText)
+                    .strikethrough(item.isCompleted, color: LiquidGlass.tertiaryText.opacity(0.7))
                     .lineLimit(compactRows ? 1 : 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -515,18 +553,38 @@ struct TodoWidget: View {
                     }
             }
 
-            Button {
-                viewModel.deleteItem(item)
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.red.opacity(hoveredDelete == item.id ? 0.9 : 0.55))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+            // Hover-Only Action Controls (Clean & Distraction Free)
+            if isHovered && viewModel.editingItemID != item.id {
+                HStack(spacing: 4) {
+                    Button {
+                        viewModel.beginEdit(item)
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(LiquidGlass.secondaryText)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(LiquidGlass.fillSoft))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Edit task")
+
+                    Button {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            viewModel.deleteItem(item)
+                        }
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.red.opacity(hoveredDeleteID == item.id ? 0.95 : 0.65))
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(LiquidGlass.fillSoft))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Delete task")
+                    .onHover { hoveredDeleteID = $0 ? item.id : nil }
+                }
+                .transition(.opacity)
             }
-            .buttonStyle(.plain)
-            .help("Delete task")
-            .onHover { hoveredDelete = $0 ? item.id : nil }
         }
         .contextMenu {
             Button("Edit") { viewModel.beginEdit(item) }
@@ -535,38 +593,196 @@ struct TodoWidget: View {
             Divider()
             Button("Delete", role: .destructive) { viewModel.deleteItem(item) }
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, compactRows ? 4 : 6)
+        .padding(.horizontal, 10)
+        .padding(.vertical, compactRows ? 5 : 7)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(
                     colorScheme == .dark
-                        ? Color.white.opacity(item.isCompleted ? 0.03 : 0.06)
-                        : Color.white.opacity(item.isCompleted ? 0.25 : 0.55)
+                        ? Color.white.opacity(isHovered ? 0.09 : (item.isCompleted ? 0.02 : 0.04))
+                        : Color.white.opacity(isHovered ? 0.80 : (item.isCompleted ? 0.25 : 0.55))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(
+                            isHovered ? LiquidGlass.hairline.opacity(0.8) : Color.clear,
+                            lineWidth: 0.8
+                        )
                 )
         )
+        .onHover { hoveredRowID = $0 ? item.id : nil }
     }
 
-    // MARK: - Shared chrome
+    // MARK: - Empty States
 
-    private var capsuleFill: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(colorScheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.55))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(LiquidGlass.hairline, lineWidth: 0.8)
-            )
+    private var emptyListContent: some View {
+        VStack(spacing: 8) {
+            Spacer()
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 24, weight: .thin))
+                .foregroundStyle(LiquidGlass.tertiaryText)
+            Text("All clear! No tasks in this list")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(LiquidGlass.tertiaryText)
+            Text("Type above and press Enter to add")
+                .font(.system(size: 10, weight: .regular))
+                .foregroundStyle(LiquidGlass.tertiaryText.opacity(0.7))
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 20)
     }
+
+    private var emptyStateView: some View {
+        VStack(spacing: 8) {
+            Spacer()
+            Text("No lists pinned for view")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(LiquidGlass.secondaryText)
+            Button("Manage Lists") {
+                withAnimation { showListManager = true }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color(red: 0.32, green: 0.55, blue: 1.0))
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Structured List Manager Sheet
+
+    private var listManagerSheet: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("LIST MANAGEMENT")
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(LiquidGlass.tertiaryText)
+                Spacer()
+                Text("Visible columns: \(columnLists.count)/\(maxColumns)")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(LiquidGlass.secondaryText)
+            }
+
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(viewModel.lists) { list in
+                        let visibleCount = viewModel.visibleLists.count
+                        let canShowMore = visibleCount < maxColumns || list.isPinnedVisible
+
+                        HStack(spacing: 8) {
+                            Button {
+                                if list.isPinnedVisible || canShowMore {
+                                    viewModel.toggleListVisibility(list)
+                                }
+                            } label: {
+                                Image(systemName: list.isPinnedVisible ? "eye.fill" : "eye.slash")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(
+                                        list.isPinnedVisible
+                                            ? list.accentColor
+                                            : LiquidGlass.tertiaryText
+                                    )
+                                    .frame(width: 20, height: 20)
+                            }
+                            .buttonStyle(.plain)
+                            .help(list.isPinnedVisible ? "Hide column" : "Show column")
+
+                            Circle()
+                                .fill(list.accentColor)
+                                .frame(width: 8, height: 8)
+
+                            Text(list.name)
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(LiquidGlass.primaryText)
+
+                            Spacer(minLength: 0)
+
+                            Text("\(list.incompleteCount) open")
+                                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                .foregroundStyle(LiquidGlass.tertiaryText)
+
+                            if viewModel.lists.count > 1 {
+                                Button {
+                                    viewModel.deleteList(list)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(.red.opacity(0.65))
+                                        .frame(width: 20, height: 20)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(list.isPinnedVisible ? LiquidGlass.fillSoft : Color.clear)
+                        )
+                    }
+                }
+            }
+            .frame(maxHeight: 110)
+
+            Divider().overlay(LiquidGlass.hairline)
+
+            if viewModel.isCreatingList {
+                HStack(spacing: 6) {
+                    TextField("New list name…", text: $viewModel.newListName)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(LiquidGlass.primaryText)
+                        .focused($listNameFocused)
+                        .onSubmit { viewModel.createList() }
+                    Button("Create") { viewModel.createList() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color(red: 0.32, green: 0.55, blue: 1.0))
+                }
+                .padding(8)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(LiquidGlass.fillSoft)
+                )
+                .onAppear { listNameFocused = true }
+            } else {
+                Button {
+                    viewModel.isCreatingList = true
+                } label: {
+                    Label("Create new list", systemImage: "plus")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color(red: 0.32, green: 0.55, blue: 1.0))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(colorScheme == .dark ? Color.black.opacity(0.5) : Color.white.opacity(0.92))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(LiquidGlass.hairline, lineWidth: 0.8)
+                )
+        )
+        .shadow(color: Color.black.opacity(0.18), radius: 12, y: 4)
+    }
+
+    // MARK: - Helpers
 
     private func glassIconButton(systemName: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(active ? LiquidGlass.primaryText : LiquidGlass.secondaryText)
-                .frame(width: 30, height: 30)
+                .frame(width: 26, height: 26)
                 .background(
                     Circle()
                         .fill(active ? LiquidGlass.fillStrong : LiquidGlass.fillSoft)
+                        .overlay(Circle().stroke(LiquidGlass.hairline, lineWidth: 0.6))
                 )
         }
         .buttonStyle(.plain)
