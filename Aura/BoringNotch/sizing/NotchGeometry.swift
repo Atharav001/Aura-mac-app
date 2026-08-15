@@ -70,6 +70,21 @@ struct NotchGeometry: Equatable, Sendable {
         max(54, min(68, barHeight * 1.65))
     }
 
+    /// Left wing width for Stopwatch (Timer text MM:SS.ss).
+    func stopwatchLeftWingWidth(barHeight: CGFloat) -> CGFloat {
+        max(60, min(76, barHeight * 1.95))
+    }
+
+    /// Right wing width for Stopwatch (3 action buttons: Flag, Pause/Play, Reset).
+    func stopwatchRightWingWidth(barHeight: CGFloat) -> CGFloat {
+        max(72, min(90, barHeight * 2.25))
+    }
+
+    /// Total closed island width for Stopwatch live activity.
+    func stopwatchLiveActivityWidth(barHeight: CGFloat) -> CGFloat {
+        cutoutWidth + stopwatchLeftWingWidth(barHeight: barHeight) + stopwatchRightWingWidth(barHeight: barHeight)
+    }
+
     /// Classify cutout dimensions into a known Mac profile.
     static func detectProfile(cutoutW: CGFloat, cutoutH: CGFloat) -> Profile {
         guard cutoutW > 40, cutoutH > 0 else { return .noNotch }

@@ -171,15 +171,54 @@ final class PanelManager: @unchecked Sendable {
     @MainActor
     func spawnStopwatchWidget() {
         NSApp.activate(ignoringOtherApps: true)
-        let panelID = spawnPanel(key: Self.stopwatchKey, size: NSSize(width: 280, height: 420)) {
-            WidgetContainer {
+
+        if let existingID = lock.withLock({ keyedPanels[Self.stopwatchKey] }),
+           let existing = panel(for: existingID),
+           existing.isVisible {
+            existing.orderFrontRegardless()
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        _ = spawnPanel(key: Self.stopwatchKey, size: NSSize(width: 280, height: 420)) {
+            WidgetContainer(
+                designWidth: 260,
+                designHeight: 400,
+                onMoveToNotch: { PanelManager.shared.moveStopwatchToNotch() }
+            ) {
                 StopwatchWidget()
             }
         }
-        if let panel = panel(for: panelID) {
-            panel.orderFrontRegardless()
-            panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// Closes floating Stopwatch panel and pins a closed-notch status meter around Dynamic Island.
+    @MainActor
+    func moveStopwatchToNotch() {
+        if let existingID = lock.withLock({ keyedPanels[Self.stopwatchKey] }) {
+            closePanel(id: existingID, clearPomodoroPin: false)
         }
+        let coordinator = BoringViewCoordinator.shared
+        coordinator.stopwatchLiveActivityEnabled = true
+        coordinator.currentView = .stopwatch
+        BoringNotchHost.shared.refreshAllNotchGeometry()
+        BoringNotchHost.shared.close()
+    }
+
+    /// Dismisses notch live activity and reopens floating Stopwatch widget.
+    @MainActor
+    func restoreStopwatchFromNotch() {
+        BoringViewCoordinator.shared.stopwatchLiveActivityEnabled = false
+        if BoringViewCoordinator.shared.currentView == .stopwatch {
+            BoringViewCoordinator.shared.currentView = .home
+        }
+        BoringNotchHost.shared.close()
+        spawnStopwatchWidget()
+    }
+
+    /// Clears notch pin when user closes floating widget.
+    @MainActor
+    func clearStopwatchNotchPinIfNeeded() {
+        BoringViewCoordinator.shared.stopwatchLiveActivityEnabled = false
     }
 
     @MainActor
@@ -293,8 +332,8 @@ final class PanelManager: @unchecked Sendable {
     }
 
     func closePanel(id: UUID, clearPomodoroPin: Bool = true) {
-        let wasPomodoro: Bool = lock.withLock {
-            keyedPanels[Self.pomodoroKey] == id
+        let (wasPomodoro, wasStopwatch): (Bool, Bool) = lock.withLock {
+            (keyedPanels[Self.pomodoroKey] == id, keyedPanels[Self.stopwatchKey] == id)
         }
         let info: (panel: FloatingPanel?, observer: NSObjectProtocol?) = lock.withLock {
             keyedPanels = keyedPanels.filter { $0.value != id }
@@ -306,6 +345,9 @@ final class PanelManager: @unchecked Sendable {
         Task { @MainActor in
             if wasPomodoro && clearPomodoroPin {
                 clearPomodoroNotchPinIfNeeded()
+            }
+            if wasStopwatch && clearPomodoroPin {
+                clearStopwatchNotchPinIfNeeded()
             }
             // Only dismiss this widget — never terminate the menu-bar / notch app.
             if let panel = info.panel {

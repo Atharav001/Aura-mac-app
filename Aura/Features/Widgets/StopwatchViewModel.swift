@@ -4,8 +4,11 @@ import AVFoundation
 import AppKit
 import UniformTypeIdentifiers
 
+@MainActor
 @Observable
 final class StopwatchViewModel {
+    static let shared = StopwatchViewModel()
+
     enum Mode: Equatable {
         case stopwatch
         case countdown(target: TimeInterval)

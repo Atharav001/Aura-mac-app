@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct StopwatchWidget: View {
-    @State private var viewModel = StopwatchViewModel()
+    @State private var viewModel = StopwatchViewModel.shared
 
     var body: some View {
         VStack(spacing: 20) {

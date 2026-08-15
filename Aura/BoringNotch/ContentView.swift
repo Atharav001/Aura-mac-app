@@ -67,6 +67,10 @@ struct ContentView: View {
             chinWidth = vm.notchGeometry.compactLiveActivityWidth(
                 barHeight: vm.effectiveClosedNotchHeight
             )
+        } else if shouldShowStopwatchLiveActivity {
+            chinWidth = vm.notchGeometry.stopwatchLiveActivityWidth(
+                barHeight: vm.effectiveClosedNotchHeight
+            )
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
@@ -85,6 +89,14 @@ struct ContentView: View {
     /// Pomodoro closed-notch wings — pinned mode bypasses hideOnClosed (user opted in).
     private var shouldShowPomodoroLiveActivity: Bool {
         coordinator.pomodoroLiveActivityEnabled
+            && vm.notchState == .closed
+            && !(coordinator.expandingView.show && coordinator.expandingView.type == .battery
+                && Defaults[.showPowerStatusNotifications])
+    }
+
+    /// Stopwatch closed-notch wings — pinned mode bypasses hideOnClosed.
+    private var shouldShowStopwatchLiveActivity: Bool {
+        coordinator.stopwatchLiveActivityEnabled
             && vm.notchState == .closed
             && !(coordinator.expandingView.show && coordinator.expandingView.type == .battery
                 && Defaults[.showPowerStatusNotifications])
@@ -323,6 +335,9 @@ struct ContentView: View {
                       } else if shouldShowPomodoroLiveActivity {
                           PomodoroLiveActivity()
                               .transition(.opacity)
+                      } else if shouldShowStopwatchLiveActivity {
+                          StopwatchLiveActivity()
+                              .transition(.opacity)
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
                           InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering, gestureProgress: $gestureProgress)
                               .transition(.opacity)
@@ -392,6 +407,8 @@ struct ContentView: View {
                         ShelfView()
                     case .pomodoro:
                         PomodoroTabView()
+                    case .stopwatch:
+                        StopwatchTabView()
                     }
                 }
                 .transition(
@@ -548,6 +565,8 @@ struct ContentView: View {
     private func doOpen() {
         if coordinator.pomodoroLiveActivityEnabled && vm.notchState == .closed {
             coordinator.currentView = .pomodoro
+        } else if coordinator.stopwatchLiveActivityEnabled && vm.notchState == .closed {
+            coordinator.currentView = .stopwatch
         }
         withAnimation(animationSpring) {
             vm.open()

@@ -64,6 +64,9 @@ class BoringViewCoordinator: ObservableObject {
     /// True only after the user taps ↑ on the Pomodoro widget (not persisted across launches).
     @Published var pomodoroLiveActivityEnabled: Bool = false
 
+    /// True only after the user taps ↑ on the Stopwatch widget.
+    @Published var stopwatchLiveActivityEnabled: Bool = false
+
     /// Animated glow effect around the Dynamic Island notch shape upon timer completion.
     @Published var isNotchGlowing: Bool = false
     @Published var notchGlowOpacity: Double = 0.0
